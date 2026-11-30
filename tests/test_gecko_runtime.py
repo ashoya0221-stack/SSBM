@@ -341,9 +341,10 @@ class EncodingTests(unittest.TestCase):
     def test_manual_native_nametag_post_update_hook_is_installed(self):
         text, _, symbols, expanded = build(SETTINGS, manual=True)
         self.assertIn("C206D94C", text)
-        self.assertIn("PLAYER_SET_SLOT_POS", expanded)
-        self.assertIn("1a5c(9)", expanded)
-        self.assertIn("0x1c(1)", expanded)
+        self.assertNotIn("C206D91C", text)
+        self.assertIn("CAPTURE_FOLLOW", expanded)
+        self.assertIn("lwz 29,0x1a5c(30)", expanded)
+        self.assertIn("lwz 3,0x1a5c(30)", expanded)
 
     def test_manual_empty_capture_skips_native_attachment(self):
         r = Runtime(manual=True)
