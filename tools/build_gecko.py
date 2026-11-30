@@ -266,7 +266,7 @@ def build(settings, force_combo=False, manual=False):
         # The remaining P4 lookup in start_pair resolves Crazy Hand's GObj.
         source = source.replace("li 3,28\nCALL GET_HAND",
                                 "li 3,3\nCALL PLAYER_GET_ENTITY")
-        if source.count("lwz 0,0x2250(28)\\ncmpwi 0,380\\nbne start_cancel") != 1:
+        if source.count("lwz 0,0x2250(28)\ncmpwi 0,380\nbne start_cancel") != 1:
             raise ValueError("US 1.00 manual pair gate must remain request 380")
         source = source.replace("tag_anim:\nENTER\nmr 31,3\n",
                                 "tag_anim:\nENTER\nmr 31,3\n"
