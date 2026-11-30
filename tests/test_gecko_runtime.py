@@ -327,24 +327,23 @@ class EncodingTests(unittest.TestCase):
     def test_manual_build_uses_the_3p_master_human_hook(self):
         text, _, symbols, expanded = build(SETTINGS, manual=True)
         self.assertIn("C2150320", text)
-        self.assertIn("C206D91C", text)
+        self.assertIn("C206D94C", text)
         self.assertNotIn("C215A114", text)
-        self.assertIn("sync_captured_fighter", symbols)
         self.assertIn("on_grab", symbols)
         self.assertIn("mr 3,30", expanded)
-        self.assertIn("bl sync_captured_slots\nmr 3,31\nbl manual_grab_tick", expanded)
+        self.assertIn("bl sync_captured_slots\\nmr 3,31\\nbl manual_grab_tick", expanded)
 
     def test_cpu_build_does_not_include_manual_capture_follow_helpers(self):
         _, _, symbols, _ = build(SETTINGS, manual=False)
         self.assertNotIn("attach_captured", symbols)
-        self.assertNotIn("sync_captured_fighter", symbols)
+        self.assertNotIn("sync_captured_slots", symbols)
 
-    def test_manual_native_nametag_callsite_is_hooked(self):
+    def test_manual_native_nametag_post_update_hook_is_installed(self):
         text, _, symbols, expanded = build(SETTINGS, manual=True)
-        self.assertIn("C206D91C", text)
-        self.assertIn("sync_captured_fighter", symbols)
-        self.assertIn("GET_HAND", expanded)
-        self.assertIn("JOINT_WORLD", expanded)
+        self.assertIn("C206D94C", text)
+        self.assertIn("PLAYER_SET_SLOT_POS", expanded)
+        self.assertIn("1a5c(9)", expanded)
+        self.assertIn("0x1c(1)", expanded)
 
     def test_manual_empty_capture_skips_native_attachment(self):
         r = Runtime(manual=True)
@@ -431,8 +430,10 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn(3, r.player_slot_lookups)  # Crazy Hand is P4.
         self.assertEqual(r.read(r.fp(r.MH) + 0x10), 385)
         self.assertEqual(r.read(r.fp(r.CH) + 0x10), 380)
+        lookups_before = len(r.player_slot_lookups)
         r.invoke("tag_anim", r.CH)
-        self.assertIn(2, r.player_slot_lookups)  # Master Hand is P3.
+        self.assertEqual(len(r.player_slot_lookups), lookups_before)
+        self.assertEqual(r.read(r.fp(r.CH) + 0x1A5C), r.MH)
 
     def test_manual_animation_callback_registers_and_rearms_both_catches(self):
         r = Runtime(manual=True)
@@ -464,8 +465,9 @@ class RuntimeTests(unittest.TestCase):
         for victim in (r.A, r.B):
             self.assertEqual(r.read(r.fp(victim) + 0x21AC), 0)
 
-    def test_manual_native_nametag_writer_redirects_both_captured_hands_to_crazy_hand(self):
+    def test_manual_native_nametag_post_update_redirects_both_capture_hands(self):
         r = Runtime(manual=True)
+        r.invoke("start_pair", r.MH)
         self.assertTrue(r.capture(r.MH, r.A))
         self.assertTrue(r.capture(r.CH, r.B))
         cases = (
@@ -480,8 +482,8 @@ class RuntimeTests(unittest.TestCase):
         r.invoke("sync_captured_slots", r.MH)
         self.assertEqual(r.follow_calls, [r.A, r.B])
         ch_fp = r.fp(r.CH)
-        ch_joint = r.read(r.read(ch_fp + 0x5E8) + 0x120)
-        ch_position = r.joints[ch_joint]
+        ch_position = (75.0, 48.0, 0.0)
+        r.u.mem_write(ch_fp + 0xB0, struct.pack(">3f", *ch_position))
         for victim, slot, sub_fighter, _ in cases:
             r.run_hook(3, {
                 31: r.fp(victim),
@@ -491,23 +493,12 @@ class RuntimeTests(unittest.TestCase):
             })
             self.assertIn((slot, sub_fighter), r.nametag_positions)
             self.assertEqual(r.nametag_positions[(slot, sub_fighter)], ch_position)
-        get_ch = [event for event in r.events if event[1] == "GET_HAND" and event[3] == 0]
-        self.assertTrue(any(event[2] == 28 for event in get_ch))
 
-    def test_manual_native_nametag_writer_keeps_uncaptured_coordinates(self):
+    def test_manual_native_nametag_post_update_leaves_uncaptured_players_alone(self):
         r = Runtime(manual=True)
         fp = r.fp(r.A)
-        position = (12.5, 34.0, 0.0)
-        r.u.mem_write(fp + 0x0C, b"\\x00")
-        r.u.mem_write(fp + 0xB0, struct.pack(">3f", *position))
+        r.write(fp + 0x1A58, 0)
         r.run_hook(3, {31: fp, 3: 0, 4: 0, 5: fp + 0xB0})
-        self.assertEqual(r.nametag_positions[(0, 0)], position)
-
-    def test_manual_capture_follow_callback_only_updates_captured_model(self):
-        r = Runtime(manual=True)
-        for victim in (r.A, r.B):
-            r.invoke("sync_captured_fighter", victim)
-        self.assertEqual(r.follow_calls, [r.A, r.B])
         self.assertEqual(r.nametag_positions, {})
 
     def test_manual_edition_keeps_v4_damage_audio_and_two_victim_release(self):
