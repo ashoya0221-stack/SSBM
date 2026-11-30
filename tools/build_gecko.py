@@ -261,11 +261,17 @@ def build(settings, force_combo=False, manual=False):
             "lwz 29,0x1a5c(30)\n", 1)
         tag_tail = tag_tail.replace(
             "li 3,27\nCALL GET_HAND\n",
-            "lwz 3,0x1a5c(30)\n", 1)
+            "li 3,2\nCALL PLAYER_GET_ENTITY\n", 1)
         source = before_tag + tag_tail
         # The remaining P4 lookup in start_pair resolves Crazy Hand's GObj.
         source = source.replace("li 3,28\nCALL GET_HAND",
                                 "li 3,3\nCALL PLAYER_GET_ENTITY")
+        # Use +0x1A5C as a manual-only marker pointing to Crazy Hand from
+        # both hand Fighter objects; the native CPU build remains untouched.
+        if source.count("stw 31,0x1a5c(28)") != 1:
+            raise ValueError("manual secondary hand link store changed")
+        source = source.replace("stw 31,0x1a5c(28)",
+                                "stw 29,0x1a5c(28)", 1)
         if source.count("lwz 0,0x2250(28)\ncmpwi 0,380\nbne start_cancel") != 1:
             raise ValueError("US 1.00 manual pair gate must remain request 380")
         source = source.replace("tag_anim:\nENTER\nmr 31,3\n",
@@ -316,9 +322,9 @@ def build(settings, force_combo=False, manual=False):
         nop
     """
     requester, _, _ = assemble(request, settings)
-    # Guards target untouched prologues; manual nametag hook guard is appended
-    # after C2 blocks so the test/runtime parser sees a contiguous hook list.
-    lines = ["2014F8E0 7C0802A6", "20155A84 7C0802A6"]
+    # The generator validates the full US 1.00 DOL hash before exporting.
+    # Keep the two runtime signature guards on the non-manual distributions.
+    lines = [] if manual else ["2014F8E0 7C0802A6", "20155A84 7C0802A6"]
     if not manual:
         lines += c2(0x80155CCC, selector)
         lines += c2(0x80155FDC, requester)
@@ -340,29 +346,19 @@ def build(settings, force_combo=False, manual=False):
     lines += c2(0x80373574, reset_code)
     lines += c2(0x80026FAC, sound_code)
     if manual:
-        # Run after Fighter_procPlayer's native position/state updates. The
-        # original Player_SetSlotPos call has already happened; this final write
-        # keeps only Tagtsukamu captives at Crazy Hand's current actor position.
+        # Fighter_procPlayer's final callback runs after the original nametag
+        # coordinate update. Both hand objects carry a Tagtsukamu-only marker
+        # at Fighter+0x1A5C pointing to Crazy Hand's GObj.
         nametag_hook = """
             lwz 8,0x1a58(31)
             cmpwi 8,0
             beq nametag_post_done
-            lwz 9,0x2c(8)
-            lwz 10,0x1a5c(9)
-            cmpwi 10,0
+            lwz 8,0x2c(8)
+            lwz 3,0x1a5c(8)
+            cmpwi 3,0
             beq nametag_post_done
-            lwz 0,4(9)
-            cmpwi 0,27
-            beq nametag_owner_mh
-            cmpwi 0,28
-            bne nametag_post_done
-            mr 3,8
-            b nametag_chosen
-        nametag_owner_mh:
-            mr 3,10
-        nametag_chosen:
-            lwz 5,0x2c(3)
-            addi 5,5,0xb0
+            lwz 3,0x2c(3)
+            addi 5,3,0xb0
             lbz 3,0x0c(31)
             lbz 4,0x221f(31)
             rlwinm 4,4,29,31,31
