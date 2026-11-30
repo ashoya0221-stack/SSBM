@@ -12,12 +12,12 @@ mr 27,9
 lwz 3,0(27)
 cmpwi 3,0
 beq sync_second_victim
-bl sync_captured_fighter
+CALL CAPTURE_FOLLOW
 sync_second_victim:
 lwz 3,4(27)
 cmpwi 3,0
 beq sync_slots_done
-bl sync_captured_fighter
+CALL CAPTURE_FOLLOW
 sync_slots_done:
 LEAVE
 
