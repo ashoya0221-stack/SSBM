@@ -250,22 +250,22 @@ def build(settings, force_combo=False, manual=False):
         # Once start_pair has stored the reciprocal hand GObjs at +0x1A5C,
         # animation callbacks read that stable partner pointer rather than
         # re-querying the player manager on every tick.
-        tag_at = source.index("tag_anim:\\n")
+        tag_at = source.index("tag_anim:\n")
         before_tag, tag_tail = source[:tag_at], source[tag_at:]
-        if tag_tail.count("li 3,28\\nCALL GET_HAND\\nmr 29,3\\n") != 1:
+        if tag_tail.count("li 3,28\nCALL GET_HAND\nmr 29,3\n") != 1:
             raise ValueError("manual primary callback partner lookup changed")
-        if tag_tail.count("li 3,27\\nCALL GET_HAND\\n") != 1:
+        if tag_tail.count("li 3,27\nCALL GET_HAND\n") != 1:
             raise ValueError("manual secondary callback partner lookup changed")
         tag_tail = tag_tail.replace(
-            "li 3,28\\nCALL GET_HAND\\nmr 29,3\\n",
-            "lwz 29,0x1a5c(30)\\n", 1)
+            "li 3,28\nCALL GET_HAND\nmr 29,3\n",
+            "lwz 29,0x1a5c(30)\n", 1)
         tag_tail = tag_tail.replace(
-            "li 3,27\\nCALL GET_HAND\\n",
-            "lwz 3,0x1a5c(30)\\n", 1)
+            "li 3,27\nCALL GET_HAND\n",
+            "lwz 3,0x1a5c(30)\n", 1)
         source = before_tag + tag_tail
         # The remaining P4 lookup in start_pair resolves Crazy Hand's GObj.
-        source = source.replace("li 3,28\\nCALL GET_HAND",
-                                "li 3,3\\nCALL PLAYER_GET_ENTITY")
+        source = source.replace("li 3,28\nCALL GET_HAND",
+                                "li 3,3\nCALL PLAYER_GET_ENTITY")
         if source.count("lwz 0,0x2250(28)\\ncmpwi 0,380\\nbne start_cancel") != 1:
             raise ValueError("US 1.00 manual pair gate must remain request 380")
         source = source.replace("tag_anim:\nENTER\nmr 31,3\n",
