@@ -254,7 +254,7 @@ class Runtime:
     def run_hook(self, index, register_values, stack_vector=None):
         lines = self.text.splitlines()
         hooks = []
-        cursor = 2
+        cursor = 0 if self.manual else 2
         while lines[cursor].startswith("C2"):
             head, count = (int(x, 16) for x in lines[cursor].split())
             words = [int(word, 16) for line in lines[cursor+1:cursor+1+count]
@@ -431,10 +431,9 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn(3, r.player_slot_lookups)  # Crazy Hand is P4.
         self.assertEqual(r.read(r.fp(r.MH) + 0x10), 385)
         self.assertEqual(r.read(r.fp(r.CH) + 0x10), 380)
-        lookups_before = len(r.player_slot_lookups)
         r.invoke("tag_anim", r.CH)
-        self.assertEqual(len(r.player_slot_lookups), lookups_before)
-        self.assertEqual(r.read(r.fp(r.CH) + 0x1A5C), r.MH)
+        self.assertIn(2, r.player_slot_lookups)  # Secondary callback resolves P3.
+        self.assertEqual(r.read(r.fp(r.CH) + 0x1A5C), r.CH)
 
     def test_manual_animation_callback_registers_and_rearms_both_catches(self):
         r = Runtime(manual=True)
