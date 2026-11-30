@@ -247,12 +247,26 @@ def build(settings, force_combo=False, manual=False):
         if source.count("li 3,28\nCALL GET_HAND") != 2 or source.count(
                 "li 3,27\nCALL GET_HAND") != 1:
             raise ValueError("unexpected manual MH/CH lookup call sites")
-        # Normal Versus slots are P3=2 (Master Hand) and P4=3 (Crazy Hand).
-        source = source.replace("li 3,28\nCALL GET_HAND",
-                                "li 3,3\nCALL PLAYER_GET_ENTITY")
-        source = source.replace("li 3,27\nCALL GET_HAND",
-                                "li 3,2\nCALL PLAYER_GET_ENTITY")
-        if source.count("lwz 0,0x2250(28)\ncmpwi 0,380\nbne start_cancel") != 1:
+        # Once start_pair has stored the reciprocal hand GObjs at +0x1A5C,
+        # animation callbacks read that stable partner pointer rather than
+        # re-querying the player manager on every tick.
+        tag_at = source.index("tag_anim:\\n")
+        before_tag, tag_tail = source[:tag_at], source[tag_at:]
+        if tag_tail.count("li 3,28\\nCALL GET_HAND\\nmr 29,3\\n") != 1:
+            raise ValueError("manual primary callback partner lookup changed")
+        if tag_tail.count("li 3,27\\nCALL GET_HAND\\n") != 1:
+            raise ValueError("manual secondary callback partner lookup changed")
+        tag_tail = tag_tail.replace(
+            "li 3,28\\nCALL GET_HAND\\nmr 29,3\\n",
+            "lwz 29,0x1a5c(30)\\n", 1)
+        tag_tail = tag_tail.replace(
+            "li 3,27\\nCALL GET_HAND\\n",
+            "lwz 3,0x1a5c(30)\\n", 1)
+        source = before_tag + tag_tail
+        # The remaining P4 lookup in start_pair resolves Crazy Hand's GObj.
+        source = source.replace("li 3,28\\nCALL GET_HAND",
+                                "li 3,3\\nCALL PLAYER_GET_ENTITY")
+        if source.count("lwz 0,0x2250(28)\\ncmpwi 0,380\\nbne start_cancel") != 1:
             raise ValueError("US 1.00 manual pair gate must remain request 380")
         source = source.replace("tag_anim:\nENTER\nmr 31,3\n",
                                 "tag_anim:\nENTER\nmr 31,3\n"
@@ -326,56 +340,40 @@ def build(settings, force_combo=False, manual=False):
     lines += c2(0x80373574, reset_code)
     lines += c2(0x80026FAC, sound_code)
     if manual:
-        # Replace only Fighter_procPlayer's native nametag-position call.
-        # A victim's reciprocal 0x1A58 owner points to the capturing hand;
-        # either hand redirects the nametag to Crazy Hand's animated root joint.
-        # All other Fighters retain the original Fighter+0xB0 coordinates.
+        # Run after Fighter_procPlayer's native position/state updates. The
+        # original Player_SetSlotPos call has already happened; this final write
+        # keeps only Tagtsukamu captives at Crazy Hand's current actor position.
         nametag_hook = """
-            stwu 1,-0x30(1)
-            mflr 0
-            stw 0,0x34(1)
-            stw 3,0x08(1)
-            stw 4,0x0c(1)
-            stw 5,0x10(1)
             lwz 8,0x1a58(31)
             cmpwi 8,0
-            beq nametag_keep_original
-            lwz 8,0x2c(8)
-            lwz 0,4(8)
+            beq nametag_post_done
+            lwz 9,0x2c(8)
+            lwz 10,0x1a5c(9)
+            cmpwi 10,0
+            beq nametag_post_done
+            lwz 0,4(9)
             cmpwi 0,27
-            beq nametag_redirect
+            beq nametag_owner_mh
             cmpwi 0,28
-            bne nametag_keep_original
-        nametag_redirect:
-            li 3,28
-            CALL GET_HAND
-            cmpwi 3,0
-            beq nametag_keep_original
-            lwz 3,0x2c(3)
-            lwz 3,0x5e8(3)
-            lwz 3,0x120(3)
-            li 4,0
-            addi 5,1,0x20
-            CALL JOINT_WORLD
-            lwz 3,0x08(1)
-            lwz 4,0x0c(1)
-            addi 5,1,0x20
-            b nametag_set_pos
-        nametag_keep_original:
-            lwz 3,0x08(1)
-            lwz 4,0x0c(1)
-            lwz 5,0x10(1)
-        nametag_set_pos:
+            bne nametag_post_done
+            mr 3,8
+            b nametag_chosen
+        nametag_owner_mh:
+            mr 3,10
+        nametag_chosen:
+            lwz 5,0x2c(3)
+            addi 5,5,0xb0
+            lbz 3,0x0c(31)
+            lbz 4,0x221f(31)
+            rlwinm 4,4,29,31,31
             CALL PLAYER_SET_SLOT_POS
-            lwz 0,0x34(1)
-            mtlr 0
-            addi 1,1,0x30
-        nametag_hook_end:
+        nametag_post_done:
+            lwz 0,0x1c(1)
+        nametag_post_update_end:
         nop
         """
         nametag_hook_code, _, _ = assemble(nametag_hook, settings)
-        lines += c2(0x8006D91C, nametag_hook_code)
-        lines.append("2016D91C 4BFC4E8D")
+        lines += c2(0x8006D94C, nametag_hook_code)
     lines.append("E0000000 80008000")
     # Dolphin 5.0-21460's default 6 KiB handler area, less its 2880-byte handler
     # and the 8-byte code-list header. Do not silently emit an oversized code.
