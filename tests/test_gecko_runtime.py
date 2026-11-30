@@ -331,7 +331,7 @@ class EncodingTests(unittest.TestCase):
         self.assertNotIn("C215A114", text)
         self.assertIn("on_grab", symbols)
         self.assertIn("mr 3,30", expanded)
-        self.assertIn("bl sync_captured_slots\\nmr 3,31\\nbl manual_grab_tick", expanded)
+        self.assertIn("bl sync_captured_slots\nmr 3,31\nbl manual_grab_tick", expanded)
 
     def test_cpu_build_does_not_include_manual_capture_follow_helpers(self):
         _, _, symbols, _ = build(SETTINGS, manual=False)
@@ -481,6 +481,7 @@ class RuntimeTests(unittest.TestCase):
             r.u.mem_write(fp + 0x221F, bytes([0x08 if sub_fighter else 0]))
             r.u.mem_write(fp + 0xB0, struct.pack(">3f", *position))
         r.invoke("sync_captured_slots", r.MH)
+        r.invoke("sync_captured_slots", r.CH)
         self.assertEqual(r.follow_calls, [r.A, r.B])
         ch_fp = r.fp(r.CH)
         ch_position = (75.0, 48.0, 0.0)
