@@ -265,6 +265,13 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
             start = source.index("pair_squeeze:\n")
             end = source.index("pair_recovery:\n", start)
             source = source[:start] + squeeze + source[end:]
+            # Long captures can include hitlag on every pummel. Give the
+            # add-on a 1300-tick watchdog instead of the standard 900 ticks.
+            source = source.replace("cmpwi 8,900", "cmpwi 8,1300", 1)
+            # pair_state+4 is the next squeeze threshold: 49 initially,
+            # then 78 after each hit.
+            source = source.replace("li 0,-1\\nstw 0,4(27)",
+                                    "li 0,LONG_HOLD_FIRST\\nstw 0,4(27)", 1)
     runtime, symbols, expanded = assemble(source, settings)
     selection = """
         stw 27,0x224c(29)
