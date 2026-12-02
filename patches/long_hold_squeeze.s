@@ -48,13 +48,7 @@ mr 3,31
 CALL ANIM_SEEK
 mr 3,31
 CALL ANIM_EVALUATE
-lis 0,0x4244
-stw 0,0x34(1)
-lfs 1,0x34(1)
-mr 3,29
-CALL ANIM_SEEK
-mr 3,29
-CALL ANIM_EVALUATE
+# sync_partner aligns the Crazy Hand to this new Master Hand frame next tick.
 li 8,LONG_HOLD_FIRST
 stw 8,4(27)
 b tick_done
