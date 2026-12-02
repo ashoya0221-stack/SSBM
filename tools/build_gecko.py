@@ -17,12 +17,12 @@ try:
     from .fighter_dat import FighterDat
     from .inspect_dol import inspect
     from .inspect_animations import inspect_pair
-    from .packed_runtime import pack_runtime, loader_source, helper_sources
+    from .packed_runtime import pack_runtime, pack_runtime_compact, loader_source, helper_sources
 except ImportError:
     from fighter_dat import FighterDat
     from inspect_dol import inspect
     from inspect_animations import inspect_pair
-    from packed_runtime import pack_runtime, loader_source, helper_sources
+    from packed_runtime import pack_runtime, pack_runtime_compact, loader_source, helper_sources
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -268,7 +268,7 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
     resume = hook + 4
     back = struct.pack(">4I", 0x3D800000 | (resume >> 16),
                        0x618C0000 | (resume & 0xFFFF), 0x7D8903A6, 0x4E800420)
-    packed = pack_runtime(runtime + back)
+    packed = (pack_runtime_compact(runtime + back) if long_hold else pack_runtime(runtime + back))
     loader, loader_labels, _ = assemble(
         loader_source(packed, len(runtime) + len(back), preserve_r3=manual), settings)
     reset, sound_mask = helper_sources(loader_labels["loaded_core"], hook)
