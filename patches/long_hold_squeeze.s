@@ -1,6 +1,6 @@
 # 30-hit derivative of the original five-hit squeeze.
 # Keep the original startup, capture, animation callbacks and release path intact.
-# MH is still the sole coordinator; CH is synchronized by sync_partner.
+# MH is still the sole coordinator; CH is reset in the same tick at each cycle.
 pair_squeeze:
 lwz 8,16(27)
 cmpwi 8,0
@@ -42,19 +42,29 @@ stw 0,0x1914(30)
 stw 0,0x1914(28)
 cmpwi 8,LONG_HOLD_COUNT
 bge throw_due
-# Return MH to the first flexion pose. Reset the frame guard so frame 49
-# is observed again, then the next squeeze is triggered at frame 78.
+# Rebuild both active animation states at the same boundary, then seek both
+# complete skeletons to frame 49. ANIM_REQ_FRAME alone only requests a frame;
+# ANIM_INIT clears the per-animation state accumulated by the repeated loop.
 li 8,48
 stw 8,4(27)
-# Request frame 49 on the existing root JObj animation. Do not rebuild the
-# fighter skeleton here: TransN root-motion history must remain continuous.
+mr 3,31
+CALL ANIM_INIT
+mr 3,29
+CALL ANIM_INIT
+# ANIM_SEEK ABI: f1=target frame, f2=1.0, f3=0.0.
 lis 0,0x4244
 stw 0,0x38(1)
 lfs 1,0x38(1)
-lwz 3,0x28(31)
-CALL ANIM_REQ_FRAME
+lis 0,0x3f80
+stw 0,0x3c(1)
+lfs 2,0x3c(1)
+li 0,0
+stw 0,0x40(1)
+lfs 3,0x40(1)
 mr 3,31
-CALL ANIM_EVALUATE
+CALL ANIM_SEEK
+mr 3,29
+CALL ANIM_SEEK
 throw_due:
 lwz 8,16(27)
 cmpwi 8,0
