@@ -272,6 +272,12 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
             # then 78 after each hit.
             source = source.replace("li 0,-1\\nstw 0,4(27)",
                                     "li 0,LONG_HOLD_FIRST\\nstw 0,4(27)", 1)
+            # The original five pulse-frame words are unused by this variant.
+            # Keep one float32 value (49.0) at pair_state+20 for ANIM_SEEK.
+            pulse_table = ("pulse_frames:\\n.long PUMMEL_1\\n.long PUMMEL_2\\n"
+                           ".long PUMMEL_3\\n.long PUMMEL_4\\n.long PUMMEL_5")
+            source = source.replace(pulse_table,
+                                    "pulse_frames:\\n.long 0x42440000", 1)
     runtime, symbols, expanded = assemble(source, settings)
     selection = """
         stw 27,0x224c(29)
