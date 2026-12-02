@@ -42,6 +42,7 @@ class Runtime:
         self.throw_data = {}
         self.throw_angles = {}
         self.moves = []
+        self.anim_seeks = []
         self.sounds, self.events = [], []
         self.invocation = 0
         self.hitboxes, self.hit_once = {}, set()
@@ -158,9 +159,12 @@ class Runtime:
             position = struct.unpack(">3f", u.mem_read(b, 12))
             self.hit_effects.append((a, position, self.reg(5)))
         elif name == "ANIM_SEEK":
-            bits = u.reg_read(UC_PPC_REG_FPR0 + 1)
-            frame = struct.unpack(">d", struct.pack(">Q", bits))[0]
-            self.set_frame(a, frame)
+            values = tuple(
+                struct.unpack(">d", struct.pack(">Q", u.reg_read(UC_PPC_REG_FPR0 + i)))[0]
+                for i in (1, 2, 3)
+            )
+            self.anim_seeks.append((a, *values))
+            self.set_frame(a, values[0])
         elif name == "APPLY_THROW":
             assert self.read(self.fp(a) + 0x1A58) == b
             assert self.read(self.fp(b) + 0x1A58) == a
@@ -459,6 +463,12 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(sum(p[2] for p in r.pummels if p[0] == r.CH), 210)
         self.assertEqual(len([s for s in r.sounds if s[1] == 113]), 60)
         self.assertEqual(len([s for s in r.sounds if s[1] == 0x4E212]), 30)
+        master_seeks = [seek for seek in r.anim_seeks if seek[0] == r.MH]
+        self.assertEqual(len(master_seeks), 29)
+        for _, frame, speed, blend in master_seeks:
+            self.assertAlmostEqual(frame, 49.0)
+            self.assertAlmostEqual(speed, 1.0)
+            self.assertAlmostEqual(blend, 0.0)
         self.assertEqual(r.throws, [])
         r.squeeze_frame(212)
         self.assertEqual(r.damage, {r.A: 192, r.B: 226})
