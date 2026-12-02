@@ -428,11 +428,11 @@ class RuntimeTests(unittest.TestCase):
     def test_manual_core_uses_master_p3_and_crazy_p4_player_slots(self):
         r = Runtime(manual=True)
         r.invoke("start_pair", r.MH)
-        self.assertIn(3, r.player_slot_lookups)  # Crazy Hand is P4.
+        self.assertTrue(any(e[1] == "GET_HAND" and e[2] == 28 for e in r.events))
         self.assertEqual(r.read(r.fp(r.MH) + 0x10), 385)
         self.assertEqual(r.read(r.fp(r.CH) + 0x10), 380)
         r.invoke("tag_anim", r.CH)
-        self.assertIn(2, r.player_slot_lookups)  # Secondary callback resolves P3.
+        self.assertTrue(any(e[1] == "GET_HAND" and e[2] == 27 for e in r.events))
 
     def test_manual_animation_callback_registers_and_rearms_both_catches(self):
         r = Runtime(manual=True)
