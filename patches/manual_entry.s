@@ -1,3 +1,4 @@
+manual_entry:
 # Hook CH's native team-wait initializer, called after its movement finishes.
 # A TagGrab request automatically starts MH's movement. Other three requests
 # execute the original initializer without starting or replacing their attacks.
