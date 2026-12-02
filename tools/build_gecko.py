@@ -330,8 +330,6 @@ def build(settings, force_combo=False, manual=False):
             beq nametag_post_done
             li 3,3
             CALL PLAYER_GET_ENTITY
-            cmpwi 3,0
-            beq nametag_post_done
             lwz 3,0x2c(3)
             addi 5,3,0xb0
             lbz 3,0x0c(31)
