@@ -342,7 +342,9 @@ class EncodingTests(unittest.TestCase):
 
     def test_manual_30_variant_keeps_the_original_five_hit_startup_path(self):
         base_code, *_ = build(SETTINGS, manual=True)
-        long_code, *_ = build(SETTINGS, manual=True, long_hold=True)
+        long_code, _, _, expanded = build(SETTINGS, manual=True, long_hold=True)
+        self.assertIn("native_ANIM_REQ_FRAME:", expanded)
+        self.assertNotIn("native_ANIM_SEEK:", expanded)
         distributed = (ROOT / "dist/Tagtsukamu-US-1.00-manual.txt").read_text()
         self.assertEqual(base_code, distributed)
         self.assertIn("C215A114", long_code)
