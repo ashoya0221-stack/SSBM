@@ -92,7 +92,7 @@ jobs:
         with:
           name: manual-30-squeezes-gecko
           path: |
-            dist/Tagtsukamu-US-1.00-manual-follow-experimental.txt
+            dist/Tagtsukamu-US-1.00-manual-30-squeezes.txt
             dist/manual-follow-build-report.json
           if-no-files-found: error
           retention-days: 14
