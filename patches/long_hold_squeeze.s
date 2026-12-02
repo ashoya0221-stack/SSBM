@@ -46,9 +46,18 @@ bge throw_due
 # is observed again, then the next squeeze is triggered at frame 78.
 li 8,48
 stw 8,4(27)
-lis 0,0x4244
+# ANIM_SEEK requires f1=target frame, f2=1.0, and f3=0.0.
+# Match the native argument setup used by sync_partner; stale f2/f3 can
+# corrupt the master animation clock and leave its hand motion stalled.
+li 0,0
+stw 0,0x30(1)
+lfs 3,0x30(1)
+lis 0,0x3f80
 stw 0,0x34(1)
-lfs 1,0x34(1)
+lfs 2,0x34(1)
+lis 0,0x4244
+stw 0,0x38(1)
+lfs 1,0x38(1)
 mr 3,31
 CALL ANIM_SEEK
 mr 3,31
