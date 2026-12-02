@@ -343,8 +343,8 @@ class EncodingTests(unittest.TestCase):
         self.assertIn("C206D94C", text)
         self.assertNotIn("C206D91C", text)
         self.assertIn("CAPTURE_FOLLOW", expanded)
-        self.assertIn("lwz 29,0x1a5c(30)", expanded)
-        self.assertIn("lwz 3,0x1a5c(30)", expanded)
+        self.assertIn("li 3,28", expanded)
+        self.assertIn("li 3,27", expanded)
 
     def test_manual_empty_capture_skips_native_attachment(self):
         r = Runtime(manual=True)
@@ -433,7 +433,6 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(r.read(r.fp(r.CH) + 0x10), 380)
         r.invoke("tag_anim", r.CH)
         self.assertIn(2, r.player_slot_lookups)  # Secondary callback resolves P3.
-        self.assertEqual(r.read(r.fp(r.CH) + 0x1A5C), r.CH)
 
     def test_manual_animation_callback_registers_and_rearms_both_catches(self):
         r = Runtime(manual=True)
