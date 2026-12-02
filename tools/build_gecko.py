@@ -262,8 +262,8 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
                                 + "\n# Data use no absolute relocations.")
         if long_hold:
             squeeze = (ROOT / "patches/long_hold_squeeze.s").read_text()
-            start = source.index("pair_squeeze:\\n")
-            end = source.index("pair_recovery:\\n", start)
+            start = source.index("pair_squeeze:\n")
+            end = source.index("pair_recovery:\n", start)
             source = source[:start] + squeeze + source[end:]
     runtime, symbols, expanded = assemble(source, settings)
     selection = """
