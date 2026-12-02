@@ -31,9 +31,7 @@ cmpwi 8,LONG_HOLD_COUNT
 bge long_hold_throw
 li 8,LONG_HOLD_NEXT
 stw 8,4(27)
-lis 0,0x4244
-stw 0,0x34(1)
-lfs 1,0x34(1)
+lfs 1,20(27)
 mr 3,31
 CALL ANIM_SEEK
 mr 3,31
