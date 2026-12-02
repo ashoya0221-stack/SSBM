@@ -5,6 +5,7 @@ import struct
 import unittest
 
 from tools.build_gecko import ROOT, FUNCTIONS, build, c2, data_words
+from tools.packed_runtime import pack_runtime, pack_runtime_compact, unpack_runtime
 
 try:
     from unicorn import Uc, UC_ARCH_PPC, UC_MODE_PPC32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
@@ -284,6 +285,22 @@ class Runtime:
         # Deliberately no hurtbox overlap or collision awards. The v3 fixture
         # assumed overlap and missed the actual no-damage report.
         pass
+
+
+class RuntimePackingTests(unittest.TestCase):
+    def test_compact_packer_roundtrips_and_never_exceeds_greedy_size(self):
+        samples = (
+            b"abc" * 257,
+            b"ABCD" * 400 + b"XYZ" * 80,
+            bytes(range(256)) * 5,
+            (b"\\x7c\\x08\\x02\\xa6\\x94\\x21\\xff\\xa0" * 180)
+            + bytes(range(128)),
+        )
+        for sample in samples:
+            with self.subTest(size=len(sample)):
+                packed = pack_runtime_compact(sample)
+                self.assertEqual(unpack_runtime(packed, len(sample)), sample)
+                self.assertLessEqual(len(packed), len(pack_runtime(sample)))
 
 
 class EncodingTests(unittest.TestCase):
