@@ -404,6 +404,36 @@ class RuntimeTests(unittest.TestCase):
         resets = [e for e in r.events if e[1] == "RESET_HIT_VICTIMS"]
         self.assertEqual(len(resets), 4)
 
+    def test_manual_entry_callback_starts_master_hand_move(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("manual_entry", r.CH)
+        self.assertEqual(len(r.moves), 1)
+        hand, callback, destination = r.moves[0]
+        self.assertEqual(hand, r.MH)
+        self.assertEqual(callback, r.BASE + r.symbols["start_pair"])
+        self.assertEqual(destination, (44.0, 30.0, 0.0))
+        self.assertEqual(r.read(r.fp(r.CH) + 0x10), 384)
+
+        # The native MASTER_MOVE callback invokes start_pair after MH arrives.
+        r.invoke("start_pair", r.MH)
+        self.assertEqual(r.read(r.fp(r.MH) + 0x10), 380)
+        self.assertEqual(r.read(r.fp(r.CH) + 0x10), 385)
+
+    def test_manual_30_variant_recovers_if_squeeze_animation_stalls(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        self.assertTrue(r.capture(r.MH, r.A))
+        self.assertTrue(r.capture(r.CH, r.B))
+        r.finish_grab()
+
+        for _ in range(1800):
+            r.invoke("tag_anim", r.MH)
+
+        self.assertEqual(r.cuts, [r.B, r.A])
+        self.assertEqual(r.throws, [])
+        self.assertEqual(r.read(r.fp(r.MH) + 0x10), 341)
+        self.assertEqual(r.read(r.fp(r.CH) + 0x10), 341)
+
     def test_manual_30_squeeze_addon_keeps_v5_startup_and_releases_after_30(self):
         r = Runtime(manual=True, long_hold=True)
         r.invoke("start_pair", r.MH)
