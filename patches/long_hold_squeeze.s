@@ -68,4 +68,3 @@ mr 3,29
 bl throw_victim
 li 0,1
 stw 0,16(27)
-pair_recovery:
