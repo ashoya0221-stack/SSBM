@@ -42,29 +42,20 @@ stw 0,0x1914(30)
 stw 0,0x1914(28)
 cmpwi 8,LONG_HOLD_COUNT
 bge throw_due
-# Rebuild both active animation states at the same boundary, then seek both
-# complete skeletons to frame 49. ANIM_REQ_FRAME alone only requests a frame;
-# ANIM_INIT clears the per-animation state accumulated by the repeated loop.
+# Clear both hands' accumulated animation evaluator state at each cycle.
+# Reinitialize both active states together; then request the master pose at 49.
+# sync_partner requests the same frame for CH on the following animation tick.
 li 8,48
 stw 8,4(27)
 mr 3,31
 CALL ANIM_INIT
 mr 3,29
 CALL ANIM_INIT
-# ANIM_SEEK ABI: f1=target frame, f2=1.0, f3=0.0.
 lis 0,0x4244
 stw 0,0x38(1)
 lfs 1,0x38(1)
-lis 0,0x3f80
-stw 0,0x3c(1)
-lfs 2,0x3c(1)
-li 0,0
-stw 0,0x40(1)
-lfs 3,0x40(1)
-mr 3,31
-CALL ANIM_SEEK
-mr 3,29
-CALL ANIM_SEEK
+lwz 3,0x28(31)
+CALL ANIM_REQ_FRAME
 throw_due:
 lwz 8,16(27)
 cmpwi 8,0
