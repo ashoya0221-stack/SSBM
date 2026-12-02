@@ -27,9 +27,9 @@ class Runtime:
     A = 0x80400200
     B = 0x80400300
 
-    def __init__(self, force_combo=False, manual=False):
+    def __init__(self, force_combo=False, manual=False, long_hold=False):
         self.manual = manual
-        self.text, self.code, self.symbols, _ = build(SETTINGS, force_combo, manual)
+        self.text, self.code, self.symbols, _ = build(SETTINGS, force_combo, manual, long_hold)
         self.u = Uc(UC_ARCH_PPC, UC_MODE_PPC32 | UC_MODE_BIG_ENDIAN)
         self.u.mem_map(0x80000000, 0x1800000)
         self.u.mem_write(self.BASE, self.code)
@@ -307,6 +307,16 @@ class EncodingTests(unittest.TestCase):
             code, *_ = build(SETTINGS, forced, manual)
             self.assertLessEqual(len(code.splitlines()) * 8, 3256)
 
+    def test_manual_30_variant_keeps_the_original_five_hit_startup_path(self):
+        base_code, *_ = build(SETTINGS, manual=True)
+        long_code, *_ = build(SETTINGS, manual=True, long_hold=True)
+        distributed = (ROOT / "dist/Tagtsukamu-US-1.00-manual.txt").read_text()
+        self.assertEqual(base_code, distributed)
+        self.assertIn("C215A114", long_code)
+        self.assertNotIn("C2150320", long_code)
+        self.assertNotIn("C206D94C", long_code)
+        self.assertLessEqual(len(long_code.splitlines()) * 8 + 88, 3256)
+
     def test_c2_branch_back_slot_and_line_count(self):
         for count in (1, 2, 3):
             lines = c2(0x80100000, b"\x60\x00\x00\x00" * count)
@@ -376,6 +386,34 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual([e[2] for e in creates], [r.MH, r.CH])
         resets = [e for e in r.events if e[1] == "RESET_HIT_VICTIMS"]
         self.assertEqual(len(resets), 4)
+
+    def test_manual_30_squeeze_addon_keeps_v5_startup_and_releases_after_30(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        for obj in (r.MH, r.CH):
+            r.set_frame(obj, 46)
+            r.invoke("tag_anim", obj)
+        self.assertTrue(r.capture(r.MH, r.A))
+        self.assertTrue(r.capture(r.CH, r.B))
+        r.finish_grab()
+
+        for frame in range(50):
+            r.squeeze_frame(frame)
+        self.assertEqual(r.damage, {r.A: 6, r.B: 7})
+        for _ in range(29):
+            for frame in range(50, 79):
+                r.squeeze_frame(frame)
+
+        self.assertEqual(len(r.pummels), 60)
+        self.assertEqual(sum(p[2] for p in r.pummels if p[0] == r.MH), 180)
+        self.assertEqual(sum(p[2] for p in r.pummels if p[0] == r.CH), 210)
+        self.assertEqual(len([s for s in r.sounds if s[1] == 113]), 60)
+        self.assertEqual(len([s for s in r.sounds if s[1] == 0x4E212]), 30)
+        self.assertEqual(r.throws, [])
+        r.squeeze_frame(212)
+        self.assertEqual(r.damage, {r.A: 192, r.B: 226})
+        self.assertEqual([(h, v, d) for h, v, d in r.throws],
+                         [(r.MH, r.A, 12), (r.CH, r.B, 16)])
 
     def test_manual_edition_keeps_v4_damage_audio_and_two_victim_release(self):
         for hand, damage in ((Runtime.MH, 42), (Runtime.CH, 51)):
