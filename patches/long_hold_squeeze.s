@@ -1,5 +1,6 @@
 # Alternate squeeze loop for the manual 30-cycle add-on.
-# Repeats the native 49->78 flexion segment, keeping both hand animations aligned.
+# pair_state +4 is the next native animation frame that triggers a squeeze.
+# A squeeze seeks MH back to frame 49; sync_partner brings CH back on the next tick.
 pair_squeeze:
 lwz 8,16(27)
 cmpwi 8,0
@@ -8,20 +9,9 @@ lfs 0,0x894(30)
 fctiwz 0,0
 stfd 0,0x30(1)
 lwz 26,0x34(1)
+bl sync_partner
 lwz 8,4(27)
 cmpw 26,8
-ble tick_done
-stw 26,4(27)
-bl sync_partner
-lwz 8,8(27)
-cmpwi 8,0
-bne long_hold_next_peak
-li 9,LONG_HOLD_FIRST
-b long_hold_peak_ready
-long_hold_next_peak:
-li 9,LONG_HOLD_NEXT
-long_hold_peak_ready:
-cmpw 26,9
 blt tick_done
 mr 3,31
 bl emit_pummel
@@ -39,8 +29,8 @@ stw 0,0x1914(30)
 stw 0,0x1914(28)
 cmpwi 8,LONG_HOLD_COUNT
 bge long_hold_throw
-# Seek both hands to the first native flexion peak. The next pass through
-# frame 78 is one complete additional squeeze cycle.
+li 8,LONG_HOLD_NEXT
+stw 8,4(27)
 lis 0,0x4244
 stw 0,0x34(1)
 lfs 1,0x34(1)
@@ -48,9 +38,6 @@ mr 3,31
 CALL ANIM_SEEK
 mr 3,31
 CALL ANIM_EVALUATE
-# sync_partner aligns the Crazy Hand to this new Master Hand frame next tick.
-li 8,LONG_HOLD_FIRST
-stw 8,4(27)
 b tick_done
 long_hold_throw:
 li 0,1
