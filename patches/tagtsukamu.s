@@ -37,8 +37,6 @@ bl start_hand
 mr 3,31
 li 4,385
 bl start_hand
-stw 29,0x1a5c(30)
-stw 31,0x1a5c(28)
 PTR 27,pair_state
 li 0,0
 addi 8,27,victim_slots-pair_state
@@ -113,6 +111,18 @@ LEAVE
 on_grab:
 ENTER
 bl get_slots
+mr 26,8
+mr 27,9
+lwz 10,0x1a58(8)
+cmpwi 10,0
+beq on_grab_slots_ready
+lwz 11,0x2c(10)
+mr 3,8
+mr 4,11
+CALL ATTACH_VICTIM
+mr 8,26
+mr 9,27
+on_grab_slots_ready:
 lwz 10,0x1a58(8)
 lwz 0,0(9)
 cmpw 0,10
@@ -773,4 +783,8 @@ THROW_DATA_MH
 throw_ch:
 THROW_DATA_CH
 runtime_end:
+nop
+b runtime_exit
+
+runtime_exit:
 nop
