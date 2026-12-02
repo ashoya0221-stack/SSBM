@@ -218,7 +218,7 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
             # TransN root-motion history from the fixed GObj/nametag position.
             # 0x800705B4 is the US 1.00 wrapper for HSD_JObjReqAnimAllByFlags.
             old_sync = """lfs 1,0x894(30)
-li 0
+li 0,0
 stw 0,0x30(1)
 lfs 3,0x30(1)
 lis 0,0x3f80
