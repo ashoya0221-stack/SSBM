@@ -51,7 +51,7 @@ jobs:
               )
           if "C2150320" not in gecko or "C215A114" in gecko:
               raise SystemExit("manual build does not retain the 3P MH Human hook")
-          if "sync_captured_fighter" not in symbols or "on_grab" not in symbols:
+          if "sync_captured_slots" not in symbols or "on_grab" not in symbols:
               raise SystemExit("capture-follow symbols missing")
 
           out = ROOT / "dist/Tagtsukamu-US-1.00-manual-follow-experimental.txt"
@@ -76,7 +76,7 @@ jobs:
               "symbols": {
                   "start_pair": hex(symbols["start_pair"]),
                   "on_grab": hex(symbols["on_grab"]),
-                  "sync_captured_fighter": hex(symbols["sync_captured_fighter"]),
+                  "sync_captured_slots": hex(symbols["sync_captured_slots"]),
               },
               "dolphin_gameplay_verified": False,
               "actual_dol_hash_validated_in_this_job": False,
