@@ -40,7 +40,7 @@ jobs:
           from tools.packed_runtime import pack_runtime
 
           settings = json.loads((ROOT / "config/restoration.json").read_text())
-          gecko, runtime, symbols, _ = build(settings, manual=True)
+          gecko, runtime, symbols, _ = build(settings, manual=True, long_hold=True)
           lines = gecko.splitlines()
           code_list_bytes = len(lines) * 8
           companion_bytes = 88  # Existing Proper 16:9 Widescreen Support code.
@@ -54,7 +54,7 @@ jobs:
           if "sync_captured_slots" not in symbols or "on_grab" not in symbols:
               raise SystemExit("capture-follow symbols missing")
 
-          out = ROOT / "dist/Tagtsukamu-US-1.00-manual-follow-experimental.txt"
+          out = ROOT / "dist/Tagtsukamu-US-1.00-manual-30-squeezes.txt"
           out.write_text(gecko, encoding="ascii")
           resume = 0x80150320 + 4
           back = struct.pack(">4I", 0x3D800000 | (resume >> 16),
@@ -62,6 +62,7 @@ jobs:
           packed = pack_runtime(runtime + back)
           report = {
               "status": "assembled; PPC unit tests passed before this step",
+              "variant": "manual 30-squeeze add-on",
               "hook": "0x80150320",
               "control_flow": "4P Y+Left (0x0801) -> CH wait -> 3P Y+Up (0x0808) -> MH move",
               "v6_arrival_hook_present": "C215A114" in gecko,
@@ -89,7 +90,7 @@ jobs:
       - name: Upload experimental code and report
         uses: actions/upload-artifact@v4
         with:
-          name: manual-follow-experimental-gecko
+          name: manual-30-squeezes-gecko
           path: |
             dist/Tagtsukamu-US-1.00-manual-follow-experimental.txt
             dist/manual-follow-build-report.json
