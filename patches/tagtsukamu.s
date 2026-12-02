@@ -37,8 +37,6 @@ bl start_hand
 mr 3,31
 li 4,385
 bl start_hand
-stw 29,0x1a5c(30)
-stw 31,0x1a5c(28)
 PTR 27,pair_state
 li 0,0
 addi 8,27,victim_slots-pair_state
