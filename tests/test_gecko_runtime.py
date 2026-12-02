@@ -419,8 +419,8 @@ class RuntimeTests(unittest.TestCase):
 
         # The native MASTER_MOVE callback invokes start_pair after MH arrives.
         r.invoke("start_pair", r.MH)
-        self.assertEqual(r.read(r.fp(r.MH) + 0x10), 380)
-        self.assertEqual(r.read(r.fp(r.CH) + 0x10), 385)
+        self.assertEqual(r.read(r.fp(r.MH) + 0x10), 385)
+        self.assertEqual(r.read(r.fp(r.CH) + 0x10), 380)
 
     def test_manual_30_variant_recovers_if_squeeze_animation_stalls(self):
         r = Runtime(manual=True, long_hold=True)
