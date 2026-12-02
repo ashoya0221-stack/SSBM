@@ -1,0 +1,90 @@
+name: Manual 30-squeeze variant from five-hit baseline
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install PPC assembler and emulator
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run repository tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build 30-squeeze Gecko from the original five-hit manual variant
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          from tools.build_gecko import ROOT, build
+
+          settings = json.loads((ROOT / "config/restoration.json").read_text())
+          five_hit, *_ = build(settings, manual=True)
+          distributed = (ROOT / "dist/Tagtsukamu-US-1.00-manual.txt").read_text()
+          if five_hit != distributed:
+              raise SystemExit("baseline manual build differs from the existing five-hit distribution")
+
+          gecko, runtime, symbols, _ = build(settings, manual=True, long_hold=True)
+          lines = gecko.splitlines()
+          code_list_bytes = len(lines) * 8
+          widescreen_bytes = 88
+          if code_list_bytes + widescreen_bytes > 3256:
+              raise SystemExit(
+                  f"Gecko capacity exceeded: {code_list_bytes} + "
+                  f"{widescreen_bytes} > 3256"
+              )
+          if "C215A114" not in gecko or "C2150320" in gecko or "C206D94C" in gecko:
+              raise SystemExit("30-hit build changed the original five-hit startup hooks")
+
+          out = ROOT / "dist/Tagtsukamu-US-1.00-manual-30-squeezes.txt"
+          out.write_text(gecko, encoding="ascii")
+          report = {
+              "status": "assembled; PPC tests passed; Dolphin gameplay not verified",
+              "baseline": "dist/Tagtsukamu-US-1.00-manual.txt",
+              "startup_hook": "0x8015A114 (same as five-hit baseline)",
+              "additional_startup_hooks": [],
+              "runtime_bytes": len(runtime),
+              "gecko_lines": len(lines),
+              "gecko_code_list_bytes": code_list_bytes,
+              "widescreen_gecko_bytes": widescreen_bytes,
+              "combined_bytes": code_list_bytes + widescreen_bytes,
+              "capacity_limit_bytes": 3256,
+              "gecko_sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
+              "symbols": {
+                  "start_pair": hex(symbols["start_pair"]),
+                  "pair_squeeze": hex(symbols["pair_squeeze"]),
+              },
+              "dolphin_gameplay_verified": False,
+          }
+          (ROOT / "dist/manual-30-squeeze-build-report.json").write_text(
+              json.dumps(report, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload 30-squeeze Gecko and build report
+        uses: actions/upload-artifact@v4
+        with:
+          name: manual-30-squeezes-from-v5
+          path: |
+            dist/Tagtsukamu-US-1.00-manual-30-squeezes.txt
+            dist/manual-30-squeeze-build-report.json
+          if-no-files-found: error
+          retention-days: 14
