@@ -247,31 +247,6 @@ def build(settings, force_combo=False, manual=False):
         if source.count("li 3,28\nCALL GET_HAND") != 2 or source.count(
                 "li 3,27\nCALL GET_HAND") != 1:
             raise ValueError("unexpected manual MH/CH lookup call sites")
-        # Once start_pair has stored the reciprocal hand GObjs at +0x1A5C,
-        # animation callbacks read that stable partner pointer rather than
-        # re-querying the player manager on every tick.
-        tag_at = source.index("tag_anim:\n")
-        before_tag, tag_tail = source[:tag_at], source[tag_at:]
-        if tag_tail.count("li 3,28\nCALL GET_HAND\nmr 29,3\n") != 1:
-            raise ValueError("manual primary callback partner lookup changed")
-        if tag_tail.count("li 3,27\nCALL GET_HAND\n") != 1:
-            raise ValueError("manual secondary callback partner lookup changed")
-        tag_tail = tag_tail.replace(
-            "li 3,28\nCALL GET_HAND\nmr 29,3\n",
-            "lwz 29,0x1a5c(30)\n", 1)
-        tag_tail = tag_tail.replace(
-            "li 3,27\nCALL GET_HAND\n",
-            "li 3,2\nCALL PLAYER_GET_ENTITY\n", 1)
-        source = before_tag + tag_tail
-        # The remaining P4 lookup in start_pair resolves Crazy Hand's GObj.
-        source = source.replace("li 3,28\nCALL GET_HAND",
-                                "li 3,3\nCALL PLAYER_GET_ENTITY")
-        # Use +0x1A5C as a manual-only marker pointing to Crazy Hand from
-        # both hand Fighter objects; the native CPU build remains untouched.
-        if source.count("stw 31,0x1a5c(28)") != 1:
-            raise ValueError("manual secondary hand link store changed")
-        source = source.replace("stw 31,0x1a5c(28)",
-                                "stw 29,0x1a5c(28)", 1)
         if source.count("lwz 0,0x2250(28)\ncmpwi 0,380\nbne start_cancel") != 1:
             raise ValueError("US 1.00 manual pair gate must remain request 380")
         source = source.replace("tag_anim:\nENTER\nmr 31,3\n",
@@ -346,15 +321,15 @@ def build(settings, force_combo=False, manual=False):
     lines += c2(0x80373574, reset_code)
     lines += c2(0x80026FAC, sound_code)
     if manual:
-        # Fighter_procPlayer's final callback runs after the original nametag
-        # coordinate update. Both hand objects carry a Tagtsukamu-only marker
-        # at Fighter+0x1A5C pointing to Crazy Hand's GObj.
+        # The native Fighter update has already written its ordinary nametag
+        # coordinates. For captured fighters, replace them with the live P4/CH
+        # position as the final operation in this update.
         nametag_hook = """
             lwz 8,0x1a58(31)
             cmpwi 8,0
             beq nametag_post_done
-            lwz 8,0x2c(8)
-            lwz 3,0x1a5c(8)
+            li 3,3
+            CALL PLAYER_GET_ENTITY
             cmpwi 3,0
             beq nametag_post_done
             lwz 3,0x2c(3)
