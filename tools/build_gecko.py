@@ -96,6 +96,9 @@ def expand(source, settings):
     constants["GRAB_END"] = settings["grab_end_frame"]
     constants["THROW_FRAME"] = settings["throw_frame"]
     constants["HITLAG_DAMAGE"] = max(settings[h]["pummel_damage"] for h in ("master", "crazy"))
+    constants["LONG_HOLD_COUNT"] = 30
+    constants["LONG_HOLD_FIRST"] = 49
+    constants["LONG_HOLD_NEXT"] = 78
     constants["SLAM_DROP_BITS"] = struct.unpack(">I", struct.pack(">f", settings["release_drop"]))[0]
     blobs = data_words(settings)
     calls = Counter(re.findall(r"^\s*(?:CALL|TAIL) (\w+)\s*$", source, re.M))
@@ -173,7 +176,7 @@ def c2(address, code):
     return result
 
 
-def build(settings, force_combo=False, manual=False):
+def build(settings, force_combo=False, manual=False, long_hold=False):
     frames = settings["pummel_frames"]
     if (len(frames) != 5 or frames != sorted(set(frames)) or frames[0] < 1
             or frames[-1] + settings["pummel_active_frames"] >= settings["throw_frame"]
@@ -192,6 +195,8 @@ def build(settings, force_combo=False, manual=False):
                 and settings[hand]["pummel_element"] != 8
                 and 1 <= settings[hand]["throw_damage"] <= 1023):
             raise ValueError("invalid damage or element")
+    if long_hold and not manual:
+        raise ValueError("the 30-cycle add-on is available only for the manual build")
     source = (ROOT / "patches/tagtsukamu.s").read_text()
     hook = 0x8015A114 if manual else 0x8014FB2C
     if manual:
@@ -203,6 +208,13 @@ def build(settings, force_combo=False, manual=False):
         source = source.replace("# Data use no absolute relocations.",
                                 (ROOT / "patches/manual_grab.s").read_text()
                                 + "\n# Data use no absolute relocations.")
+        if long_hold:
+            squeeze = (ROOT / "patches/long_hold_squeeze.s").read_text()
+            start = source.index("pair_squeeze:\\n")
+            end = source.index("pair_recovery:\\n", start)
+            source = source[:start] + squeeze + source[end:]
+            # Thirty cycles need more than the original five-cycle watchdog.
+            source = source.replace("cmpwi 8,900", "cmpwi 8,1800", 1)
     runtime, symbols, expanded = assemble(source, settings)
     selection = """
         stw 27,0x224c(29)
@@ -268,8 +280,14 @@ def build(settings, force_combo=False, manual=False):
     lines.append("E0000000 80008000")
     # Dolphin 5.0-21460's default 6 KiB handler area, less its 2880-byte handler
     # and the 8-byte code-list header. Do not silently emit an oversized code.
-    if len(lines) * 8 > 3256:
+    code_list_bytes = len(lines) * 8
+    if code_list_bytes > 3256:
         raise ValueError("patch exceeds Dolphin's default Gecko code-list capacity")
+    if manual and long_hold and code_list_bytes + 88 > 3256:
+        raise ValueError(
+            f"30-squeeze code plus the existing widescreen code exceeds capacity: "
+            f"{code_list_bytes} + 88 > 3256 bytes"
+        )
     return "\n".join(lines) + "\n", runtime, symbols, expanded
 
 
@@ -310,10 +328,12 @@ def main():
                 raise ValueError("configured pulses differ from supplied AJ flexion peaks")
             print("Both AJ archives verified: 78 / 331 / 100 frames; five matching flexion peaks")
         outputs = {}
-        for force, manual, name in ((False, False, "Tagtsukamu-US-1.00"),
-                                    (True, False, "Tagtsukamu-US-1.00-combo-test"),
-                                    (False, True, "Tagtsukamu-US-1.00-manual")):
-            text, _, _, _ = build(settings, force, manual)
+        for force, manual, long_hold, name in (
+                (False, False, False, "Tagtsukamu-US-1.00"),
+                (True, False, False, "Tagtsukamu-US-1.00-combo-test"),
+                (False, True, False, "Tagtsukamu-US-1.00-manual"),
+                (False, True, True, "Tagtsukamu-US-1.00-manual-30-squeezes")):
+            text, _, _, _ = build(settings, force, manual, long_hold)
             outputs[name + ".txt"] = text
         args.out_dir.mkdir(parents=True, exist_ok=True)
         for name, text in outputs.items():
