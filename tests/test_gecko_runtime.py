@@ -593,11 +593,28 @@ class RuntimeTests(unittest.TestCase):
         for _ in range(29):
             for frame in range(50, 79):
                 r.squeeze_frame(frame)
-        self.assertEqual(r.damage, {r.A: 180, r.B: 210})
+        # 30 pummels per victim plus the original 12/16 throw damage.
+        self.assertEqual(r.damage, {r.A: 192, r.B: 226})
         self.assertEqual(len(r.pummels), 60)
+        self.assertEqual(sum(p[2] for p in r.pummels if p[0] == r.MH), 180)
+        self.assertEqual(sum(p[2] for p in r.pummels if p[0] == r.CH), 210)
         self.assertEqual(len([s for s in r.sounds if s[1] == 0x4E212]), 30)
         self.assertEqual(len(r.throws), 2)
         self.assertEqual([d for _, _, d in r.throws], [12, 16])
+
+    def test_manual_30_squeeze_watchdog_allows_hitlag_length_but_recovers_stalls(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        r.capture(r.MH, r.A)
+        r.capture(r.CH, r.B)
+        r.finish_grab()
+        for _ in range(1300):
+            if r.read(r.fp(r.MH) + 0x10) == 341:
+                break
+            r.invoke("tag_anim", r.MH)
+        self.assertEqual(r.read(r.fp(r.MH) + 0x10), 341)
+        self.assertEqual(r.read(r.fp(r.CH) + 0x10), 341)
+        self.assertEqual(len(r.throws), 0)
 
     def test_whiff_recovers_both_hands(self):
         r = self.r
