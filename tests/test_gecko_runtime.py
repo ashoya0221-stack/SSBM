@@ -28,9 +28,9 @@ class Runtime:
     A = 0x80400200
     B = 0x80400300
 
-    def __init__(self, force_combo=False, manual=False):
+    def __init__(self, force_combo=False, manual=False, long_hold=False):
         self.manual = manual
-        self.text, self.code, self.symbols, _ = build(SETTINGS, force_combo, manual)
+        self.text, self.code, self.symbols, _ = build(SETTINGS, force_combo, manual, long_hold)
         self.u = Uc(UC_ARCH_PPC, UC_MODE_PPC32 | UC_MODE_BIG_ENDIAN)
         self.u.mem_map(0x80000000, 0x1800000)
         self.u.mem_write(self.BASE, self.code)
@@ -580,6 +580,24 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(all(s[2:] == (127, 64) for s in r.sounds))
         self.assertEqual(r.flowers, [(r.B, 7)] * 5)
         self.assertEqual(len(r.hit_effects), 10)
+
+    def test_manual_30_squeeze_addon_repeats_flexion_and_releases_after_30(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        r.capture(r.MH, r.A)
+        r.capture(r.CH, r.B)
+        r.finish_grab()
+        for frame in range(50):
+            r.squeeze_frame(frame)
+        self.assertEqual(r.damage, {r.A: 6, r.B: 7})
+        for _ in range(29):
+            for frame in range(50, 79):
+                r.squeeze_frame(frame)
+        self.assertEqual(r.damage, {r.A: 180, r.B: 210})
+        self.assertEqual(len(r.pummels), 60)
+        self.assertEqual(len([s for s in r.sounds if s[1] == 0x4E212]), 30)
+        self.assertEqual(len(r.throws), 2)
+        self.assertEqual([d for _, _, d in r.throws], [12, 16])
 
     def test_whiff_recovers_both_hands(self):
         r = self.r
