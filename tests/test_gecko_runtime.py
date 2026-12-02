@@ -406,6 +406,9 @@ class RuntimeTests(unittest.TestCase):
 
     def test_manual_entry_callback_starts_master_hand_move(self):
         r = Runtime(manual=True, long_hold=True)
+        # The installed hook appends a branch-back trampoline after runtime_end.
+        # The test harness supplies a return instruction in place of that trampoline.
+        r.u.mem_write(r.BASE + len(r.code), struct.pack(">I", 0x4E800020))
         r.invoke("manual_entry", r.CH)
         self.assertEqual(len(r.moves), 1)
         hand, callback, destination = r.moves[0]
