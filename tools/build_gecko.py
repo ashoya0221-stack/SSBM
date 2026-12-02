@@ -42,7 +42,7 @@ FUNCTIONS = {
     "APPLY_THROW": 0x800DDE5C, "LAUNCH_VICTIM": 0x800DE374,
     "RANDI": 0x8037E6CC,
     "PLAY_SFX": 0x80087EA0, "BOSS_LAUGH": 0x8015BC44,
-    "ANIM_SEEK": 0x8006EA8C, "ANIM_EVALUATE": 0x8006E858,
+    "ANIM_SEEK": 0x8006EA8C, "ANIM_REQ_FRAME": 0x800705B4, "ANIM_EVALUATE": 0x8006E858,
     "JOINT_WORLD": 0x8000B1CC, "GROUND_PROBE": 0x80081B2C,
     "GROUND_IMPACT": 0x80097628, "SET_AIRBORNE": 0x8007D338,
     "ALLOC": 0x8037D330, "FLUSH_CODE": 0x80342EDC,
@@ -213,6 +213,29 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
             start = source.index("pair_squeeze:\n")
             end = source.index("pair_recovery:\n", start)
             source = source[:start] + squeeze + source[end:]
+            # Rewind only the JObj animation frame. The native ANIM_SEEK wrapper
+            # rebuilds the fighter skeleton; repeated rebuilds can desynchronize
+            # TransN root-motion history from the fixed GObj/nametag position.
+            # 0x800705B4 is the US 1.00 wrapper for HSD_JObjReqAnimAllByFlags.
+            old_sync = """lfs 1,0x894(30)
+li 0
+stw 0,0x30(1)
+lfs 3,0x30(1)
+lis 0,0x3f80
+stw 0,0x34(1)
+lfs 2,0x34(1)
+mr 3,29
+CALL ANIM_SEEK
+mr 3,29
+CALL ANIM_EVALUATE"""
+            new_sync = """lfs 1,0x894(30)
+lwz 3,0x28(29)
+CALL ANIM_REQ_FRAME
+mr 3,29
+CALL ANIM_EVALUATE"""
+            if old_sync not in source:
+                raise ValueError("could not locate partner animation sync block")
+            source = source.replace(old_sync, new_sync, 1)
             # Thirty cycles need more than the original five-cycle watchdog.
             source = source.replace("cmpwi 8,900", "cmpwi 8,1800", 1)
     runtime, symbols, expanded = assemble(source, settings)
