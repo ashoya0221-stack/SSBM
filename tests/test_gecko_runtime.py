@@ -43,6 +43,8 @@ class Runtime:
         self.throw_angles = {}
         self.moves = []
         self.anim_seeks = []
+        self.anim_requests = []
+        self.jobj_to_gobj = {}
         self.sounds, self.events = [], []
         self.invocation = 0
         self.hitboxes, self.hit_once = {}, set()
@@ -56,6 +58,9 @@ class Runtime:
         for i, obj in enumerate((self.MH, self.CH, self.A, self.B)):
             fp = 0x80500000 + i * 0x10000
             self.write(obj + 0x2C, fp)
+            jobj = 0x80680000 + i * 0x1000
+            self.write(obj + 0x28, jobj)
+            self.jobj_to_gobj[jobj] = obj
             self.write(fp + 4, 27 + i if i < 2 else 0)
             self.write(fp + 0x10, 341)
             self.write(fp + 0x1844, 0x3F800000)
@@ -165,6 +170,13 @@ class Runtime:
             )
             self.anim_seeks.append((a, *values))
             self.set_frame(a, values[0])
+        elif name == "ANIM_REQ_FRAME":
+            frame = struct.unpack(
+                ">d", struct.pack(">Q", u.reg_read(UC_PPC_REG_FPR0 + 1))
+            )[0]
+            obj = self.jobj_to_gobj[a]
+            self.anim_requests.append((obj, frame))
+            self.set_frame(obj, frame)
         elif name == "APPLY_THROW":
             assert self.read(self.fp(a) + 0x1A58) == b
             assert self.read(self.fp(b) + 0x1A58) == a
@@ -463,12 +475,11 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(sum(p[2] for p in r.pummels if p[0] == r.CH), 210)
         self.assertEqual(len([s for s in r.sounds if s[1] == 113]), 60)
         self.assertEqual(len([s for s in r.sounds if s[1] == 0x4E212]), 30)
-        master_seeks = [seek for seek in r.anim_seeks if seek[0] == r.MH]
-        self.assertEqual(len(master_seeks), 29)
-        for _, frame, speed, blend in master_seeks:
+        master_requests = [request for request in r.anim_requests if request[0] == r.MH]
+        self.assertEqual(len(master_requests), 29)
+        for _, frame in master_requests:
             self.assertAlmostEqual(frame, 49.0)
-            self.assertAlmostEqual(speed, 1.0)
-            self.assertAlmostEqual(blend, 0.0)
+        self.assertEqual(r.anim_seeks, [])
         self.assertEqual(r.throws, [])
         r.squeeze_frame(212)
         self.assertEqual(r.damage, {r.A: 192, r.B: 226})
@@ -633,6 +644,18 @@ class RuntimeTests(unittest.TestCase):
         r.finish_grab()
         r.squeeze_frame(49, ch_frame=54)
         self.assertEqual(r.frame(r.CH), 49)
+        self.assertEqual(len(r.pummels), 2)
+
+    def test_manual_30_sync_requests_partner_frame_without_rebuilding_skeleton(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        self.assertTrue(r.capture(r.MH, r.A))
+        self.assertTrue(r.capture(r.CH, r.B))
+        r.finish_grab()
+        r.squeeze_frame(49, ch_frame=54)
+        self.assertEqual(r.frame(r.CH), 49)
+        self.assertEqual(r.anim_requests, [(r.CH, 49.0)])
+        self.assertEqual(r.anim_seeks, [])
         self.assertEqual(len(r.pummels), 2)
 
     def test_partner_death_releases_held_victim_and_recovers(self):
