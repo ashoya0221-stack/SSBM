@@ -346,6 +346,15 @@ class EncodingTests(unittest.TestCase):
             code, *_ = build(SETTINGS, forced, manual)
             self.assertLessEqual(len(code.splitlines()) * 8, 3256)
 
+    def test_nametag_updater_uses_the_us100_function_entry(self):
+        # In the supplied US 1.00 DOL, Player_80032768's function body starts
+        # at 0x800326E8. 0x80032768 is an instruction inside that function,
+        # not a callable entry point (it skips its prologue and saved args).
+        self.assertEqual(FUNCTIONS["PLAYER_SET_COORDS"], 0x800326E8)
+        _, _, _, expanded = build(SETTINGS, manual=True, long_hold=True)
+        self.assertIn("CALL PLAYER_SET_COORDS", expanded)
+        self.assertIn("0x800326e8", expanded.lower())
+
     def test_manual_30_variant_keeps_the_original_five_hit_startup_path(self):
         base_code, *_ = build(SETTINGS, manual=True)
         long_code, _, _, expanded = build(SETTINGS, manual=True, long_hold=True)
