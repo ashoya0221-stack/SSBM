@@ -674,8 +674,11 @@ class RuntimeTests(unittest.TestCase):
         r.finish_grab()
 
         offsets = (0x6A4, 0x6A8, 0x6AC, 0x6B0, 0x6B4, 0x6B8)
+        saved_stick_angles = {}
         for hand in (r.MH, r.CH):
             fp = r.fp(hand)
+            saved_stick_angles[hand] = 0x3F0000A5 + hand % 13
+            r.write(fp + 0x6BC, saved_stick_angles[hand])
             for index, offset in enumerate(offsets):
                 r.write(fp + offset, 0x3F000001 + index)
             for index, offset in enumerate((0x68C, 0x690, 0x694)):
@@ -691,6 +694,7 @@ class RuntimeTests(unittest.TestCase):
             for index, offset in enumerate((0x68C, 0x690, 0x694)):
                 self.assertEqual(r.read(fp + 0x698 + index * 4),
                                  r.read(fp + offset))
+            self.assertEqual(r.read(fp + 0x6BC), saved_stick_angles[hand])
 
     def test_partner_death_releases_held_victim_and_recovers(self):
         r = self.r
