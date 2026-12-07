@@ -198,12 +198,6 @@ beq pair_squeeze
 b pair_fail
 
 secondary_tick:
-# This branch is reached only by Crazy Hand. NameTag reads
-# Player_poses.transformed[0], so mirror CH.cur_pos into that primary slot.
-# Never let Master Hand overwrite the same slot.
-lbz 3,0x0c(30)
-addi 4,30,0xb0
-CALL PLAYER_SET_COORDS
 li 3,27
 CALL GET_HAND
 cmpwi 3,0
