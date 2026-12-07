@@ -40,7 +40,7 @@ jobs:
               RuntimeTests("test_manual_entry_callback_starts_master_hand_move"),
               RuntimeTests("test_pair_starts_correct_distinct_actions_and_callbacks"),
               RuntimeTests("test_manual_30_squeeze_addon_keeps_v5_startup_and_releases_after_30"),
-              RuntimeTests("test_nametag_follows_crazy_hand_only_and_guards_invalid_slot"),
+              EncodingTests("test_nametag_follows_crazy_hand_only_and_guards_invalid_slot"),
           ])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           if not result.wasSuccessful():
