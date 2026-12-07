@@ -488,11 +488,15 @@ blt seek_partner
 cmpwi 8,1
 ble sync_done
 seek_partner:
-# Use the same all-joints frame request as the loop reset; ANIM_SEEK
-# rebuilds more animation state than the partner sync needs.
 lfs 1,0x894(30)
-lwz 3,0x28(29)
-CALL ANIM_REQ_FRAME
+li 0,0
+stw 0,0x30(1)
+lfs 3,0x30(1)
+lis 0,0x3f80
+stw 0,0x34(1)
+lfs 2,0x34(1)
+mr 3,29
+CALL ANIM_SEEK
 mr 3,29
 CALL ANIM_EVALUATE
 sync_done:
