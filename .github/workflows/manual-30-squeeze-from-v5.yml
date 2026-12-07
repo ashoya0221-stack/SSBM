@@ -1,8 +1,10 @@
 name: Manual 30-squeeze variant from five-hit baseline
 
 on:
+  push:
+    branches: [fix/nametag-follows-crazy-hand-release]
   pull_request:
-    branches: [main]
+    branches: [main, feature/30-squeeze-reset-animation-state]
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -65,6 +67,7 @@ jobs:
               "gecko_lines": len(lines),
               "gecko_code_list_bytes": code_list_bytes,
               "widescreen_gecko_bytes": widescreen_bytes,
+              "requires_widescreen_code_disabled": True,
               "requires_widescreen_code_disabled": True,
               "combined_bytes": code_list_bytes + widescreen_bytes,
               "capacity_limit_bytes": 3256,
