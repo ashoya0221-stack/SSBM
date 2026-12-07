@@ -45,7 +45,7 @@ jobs:
           gecko, runtime, symbols, _ = build(settings, manual=True, long_hold=True)
           lines = gecko.splitlines()
           code_list_bytes = len(lines) * 8
-          widescreen_bytes = 88
+          widescreen_bytes = 0  # standalone file; do not combine with the widescreen Gecko code
           if code_list_bytes + widescreen_bytes > 3256:
               raise SystemExit(
                   f"Gecko capacity exceeded: {code_list_bytes} + "
@@ -65,6 +65,7 @@ jobs:
               "gecko_lines": len(lines),
               "gecko_code_list_bytes": code_list_bytes,
               "widescreen_gecko_bytes": widescreen_bytes,
+              "requires_widescreen_code_disabled": True,
               "combined_bytes": code_list_bytes + widescreen_bytes,
               "capacity_limit_bytes": 3256,
               "gecko_sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
