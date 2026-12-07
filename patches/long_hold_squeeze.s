@@ -1,6 +1,7 @@
 # 30-hit derivative of the original five-hit squeeze.
 # Keep the original startup, capture, animation callbacks and release path intact.
-# MH is still the sole coordinator; CH is reset in the same tick at each cycle.
+# MH coordinates both hands; request frames and let native Fighter animation
+# processing evaluate TransN and accumulate root motion for each hand.
 pair_squeeze:
 lwz 8,16(27)
 cmpwi 8,0
@@ -42,21 +43,17 @@ stw 0,0x1914(30)
 stw 0,0x1914(28)
 cmpwi 8,LONG_HOLD_COUNT
 bge throw_due
-# Reinitialize both active states, then evaluate both hands at frame 49
-# inside the same callback so their TransN/root-motion history advances together.
+# Restart cycle by requesting frame 49 on both roots. Do not rebuild or
+# directly evaluate the skeletons; native Fighter processing handles TransN.
 li 8,48
 stw 8,4(27)
-mr 3,31
-CALL ANIM_INIT
-mr 3,29
-CALL ANIM_INIT
 lis 0,0x4244
 stw 0,0x38(1)
 lfs 1,0x38(1)
 lwz 3,0x28(31)
 CALL ANIM_REQ_FRAME
-mr 3,31
-CALL ANIM_EVALUATE
+lwz 3,0x28(29)
+CALL ANIM_REQ_FRAME
 throw_due:
 lwz 8,16(27)
 cmpwi 8,0
