@@ -1,8 +1,10 @@
 name: Manual 30-squeeze variant from five-hit baseline
 
 on:
+  push:
+    branches: [fix/stable-30-squeeze-crazy-nametag-widescreen]
   pull_request:
-    branches: [main]
+    branches: [main, feature/30-squeeze-reset-animation-state]
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
