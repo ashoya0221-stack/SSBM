@@ -1,6 +1,18 @@
 # 30-hit derivative of the original five-hit squeeze.
 # Keep the original startup, capture, animation callbacks and release path intact.
 # MH is still the sole coordinator; CH is reset in the same tick at each cycle.
+reset_transn_history:
+lwz 8,0x2c(3)
+lwz 10,0x6bc(8)
+addi 9,8,0x6a0
+dcbz 0,9
+stw 10,0x6bc(8)
+psq_l f0,0x68c(8),0,qr0
+psq_st f0,0x698(8),0,qr0
+lfs 0,0x694(8)
+stfs 0,0x6a0(8)
+blr
+
 pair_squeeze:
 lwz 8,16(27)
 cmpwi 8,0
@@ -71,18 +83,7 @@ mr 3,29
 bl throw_victim
 li 0,1
 stw 0,16(27)
-b pair_recovery
 
 # Match the native root-motion reset. The cleared 32-byte cache line also
 # covers lstick_angle, so preserve that unrelated field across DCBZ.
-reset_transn_history:
-lwz 8,0x2c(3)
-lwz 10,0x6bc(8)
-addi 9,8,0x6a0
-dcbz 0,9
-stw 10,0x6bc(8)
-psq_l 0,0x68c(8),0,0
-psq_st 0,0x698(8),0,0
-lfs 0,0x694(8)
-stfs 0,0x6a0(8)
-blr
+
