@@ -1,45 +1,24 @@
 # Reproduce the native Fighter_ChangeMotionState root-motion history reset.
 # r3 = hand GObj. The TransN fields are animation offsets, not world position.
+# Reset the native TransN root-motion history at a manual squeeze rewind.
+# The reset mirrors the primary branch of Fighter_ChangeMotionState.
 reset_root_motion:
 lwz 4,0x2c(3)
-lbz 5,0x594(4)
-andi. 0,5,0x80
-beq reset_secondary
-li 6,0
-stw 6,0x6a4(4)
-stw 6,0x6a8(4)
-stw 6,0x6ac(4)
-stw 6,0x6b0(4)
-stw 6,0x6b4(4)
-stw 6,0x6b8(4)
-lwz 7,0x68c(4)
-stw 7,0x698(4)
-lwz 7,0x690(4)
-stw 7,0x69c(4)
-lwz 7,0x694(4)
-stw 7,0x6a0(4)
-reset_secondary:
-andi. 0,5,0x04
-beq reset_root_done
-li 6,0
-stw 6,0x6d8(4)
-stw 6,0x6dc(4)
-stw 6,0x6e0(4)
-stw 6,0x6e4(4)
-stw 6,0x6e8(4)
-stw 6,0x6ec(4)
-lwz 7,0x6c0(4)
-stw 7,0x6cc(4)
-lwz 7,0x6c4(4)
-stw 7,0x6d0(4)
-lwz 7,0x6c8(4)
-stw 7,0x6d4(4)
-reset_root_done:
+li 0,0
+stw 0,0x6a4(4)
+stw 0,0x6a8(4)
+stw 0,0x6ac(4)
+stw 0,0x6b0(4)
+stw 0,0x6b4(4)
+stw 0,0x6b8(4)
+lwz 0,0x68c(4)
+stw 0,0x698(4)
+lwz 0,0x690(4)
+stw 0,0x69c(4)
+lwz 0,0x694(4)
+stw 0,0x6a0(4)
 blr
 
-# 30-hit derivative of the original five-hit squeeze.
-# Keep the original startup, capture, animation callbacks and release path intact.
-# MH is still the sole coordinator; CH is reset in the same tick at each cycle.
 pair_squeeze:
 lwz 8,16(27)
 cmpwi 8,0
