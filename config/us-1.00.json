@@ -69,6 +69,11 @@
       "name": "crazy_team_wait_initializer_hook",
       "address": "0x8015a114",
       "expected": "7c0802a638800180"
+    },
+    {
+      "name": "crazy_player_primary_pose_hook",
+      "address": "0x8006d918",
+      "expected": "38bf00b0"
     }
   ],
   "addresses": {
@@ -91,6 +96,7 @@
     "master_manual_input": "0x8014ff44",
     "crazy_manual_input": "0x80156158",
     "master_manual_tag_hook": "0x80150320",
-    "crazy_team_wait_initializer": "0x8015a114"
+    "crazy_team_wait_initializer": "0x8015a114",
+    "crazy_player_primary_pose_hook": "0x8006d918"
   }
 }
