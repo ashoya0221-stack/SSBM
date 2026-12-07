@@ -478,9 +478,14 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len([s for s in r.sounds if s[1] == 113]), 60)
         self.assertEqual(len([s for s in r.sounds if s[1] == 0x4E212]), 30)
         master_requests = [request for request in r.anim_requests if request[0] == r.MH]
+        partner_requests = [request for request in r.anim_requests if request[0] == r.CH]
         self.assertEqual(len(master_requests), 29)
-        for _, frame in master_requests:
+        self.assertEqual(len(partner_requests), 29)
+        for _, frame in master_requests + partner_requests:
             self.assertAlmostEqual(frame, 49.0)
+        evaluations = [event for event in r.events if event[1] == "ANIM_EVALUATE"]
+        self.assertEqual([event[2] for event in evaluations].count(r.MH), 29)
+        self.assertEqual([event[2] for event in evaluations].count(r.CH), 29)
         self.assertEqual(r.anim_seeks, [])
         self.assertEqual(r.throws, [])
         r.squeeze_frame(212)
