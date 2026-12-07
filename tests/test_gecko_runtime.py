@@ -353,10 +353,12 @@ class EncodingTests(unittest.TestCase):
         self.assertEqual(FUNCTIONS["PLAYER_SET_COORDS"], 0x800326E8)
         _, _, _, expanded = build(SETTINGS, manual=True, long_hold=True)
         # The callback uses the actual entry address 0x800326E8 via CTR.
-        self.assertIn(
-            "lis 12,32771\\nori 12,12,9960\\nmtctr 12\\nbctrl",
-            expanded,
-        )
+        instructions = expanded.splitlines()
+        call_sequence = ["lis 12,32771", "ori 12,12,9960", "mtctr 12", "bctrl"]
+        self.assertTrue(any(
+            instructions[index:index + len(call_sequence)] == call_sequence
+            for index in range(len(instructions) - len(call_sequence) + 1)
+        ))
 
     def test_manual_30_variant_keeps_the_original_five_hit_startup_path(self):
         base_code, *_ = build(SETTINGS, manual=True)
