@@ -220,7 +220,7 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
                 raise ValueError("could not locate Crazy Hand secondary callback for nametag sync")
             source = source.replace(nametag_anchor, nametag_update, 1)
             squeeze = (ROOT / "patches/long_hold_squeeze.s").read_text()
-            start = source.index("pair_squeeze:\\n")
+            start = source.index("pair_squeeze:\n")
             end = source.index("pair_recovery:\n", start)
             source = source[:start] + squeeze + source[end:]
             # Rewind only the JObj animation frame. The native ANIM_SEEK wrapper
