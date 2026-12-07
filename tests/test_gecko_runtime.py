@@ -380,13 +380,11 @@ class RuntimeTests(unittest.TestCase):
         r.u.mem_write(r.fp(r.MH) + 0x0C, bytes([2]))
         r.u.mem_write(r.fp(r.MH) + 0xB0, struct.pack(">3f", *mh_position))
 
-        # Only the MH coordinator callback updates the nametag's player slot,
-        # and it writes CH.cur_pos to the slot's primary (index 0) position.
+        # MH's primary callback must not write its own position to the tag.
         r.invoke("tag_anim", r.MH)
-        self.assertEqual(r.player_pos_updates, [(3, 0, ch_position)])
+        self.assertEqual(r.player_pos_updates, [])
 
-        # CH's own secondary callback must not overwrite the tag with another
-        # coordinate, preserving the same CH-only owner as the five-hit move.
+        # Only CH's callback updates the nametag's primary (index 0) position.
         r.invoke("tag_anim", r.CH)
         self.assertEqual(r.player_pos_updates, [(3, 0, ch_position)])
 
