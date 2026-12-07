@@ -659,11 +659,33 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(r.capture(r.MH, r.A))
         self.assertTrue(r.capture(r.CH, r.B))
         r.finish_grab()
+        # Seed the native TransN history with nonzero values. Both hands use
+        # the same flags as the native root-motion reset path.
+        for hand, base in ((r.MH, 10.0), (r.CH, 20.0)):
+            fp = r.fp(hand)
+            r.u.mem_write(fp + 0x594, b"\\x84")
+            r.u.mem_write(fp + 0x68C, struct.pack(">3f", base, base + 1, base + 2))
+            r.u.mem_write(fp + 0x6A4, struct.pack(">3f", 1.0, 2.0, 3.0))
+            r.u.mem_write(fp + 0x6B0, struct.pack(">3f", 4.0, 5.0, 6.0))
+            r.u.mem_write(fp + 0x6C0, struct.pack(">3f", base + 3, base + 4, base + 5))
+            r.u.mem_write(fp + 0x6CC, struct.pack(">3f", 7.0, 8.0, 9.0))
+            r.u.mem_write(fp + 0x6D8, struct.pack(">3f", 10.0, 11.0, 12.0))
+            r.u.mem_write(fp + 0x6E4, struct.pack(">3f", 13.0, 14.0, 15.0))
         r.squeeze_frame(49, ch_frame=54)
         self.assertEqual(r.frame(r.CH), 49)
         # Partner correction runs first; the master then rewinds after the hit.
         self.assertEqual(r.anim_requests, [(r.CH, 49.0), (r.MH, 49.0)])
         self.assertEqual(r.anim_seeks, [])
+        for hand in (r.MH, r.CH):
+            fp = r.fp(hand)
+            self.assertEqual(bytes(r.u.mem_read(fp + 0x6A4, 12)), b"\\0" * 12)
+            self.assertEqual(bytes(r.u.mem_read(fp + 0x6B0, 12)), b"\\0" * 12)
+            self.assertEqual(bytes(r.u.mem_read(fp + 0x698, 12)),
+                             bytes(r.u.mem_read(fp + 0x68C, 12)))
+            self.assertEqual(bytes(r.u.mem_read(fp + 0x6D8, 12)), b"\\0" * 12)
+            self.assertEqual(bytes(r.u.mem_read(fp + 0x6E4, 12)), b"\\0" * 12)
+            self.assertEqual(bytes(r.u.mem_read(fp + 0x6CC, 12)),
+                             bytes(r.u.mem_read(fp + 0x6C0, 12)))
         self.assertEqual(len(r.pummels), 2)
 
     def test_partner_death_releases_held_victim_and_recovers(self):
