@@ -38,6 +38,7 @@ class Runtime:
         self.hands = {27: self.MH, 28: self.CH}
         self.frames_remaining = {}
         self.damage = {self.A: 0, self.B: 0}
+        self.player_pos_updates = []
         self.pummels, self.throws, self.cuts = [], [], []
         self.throw_data = {}
         self.throw_angles = {}
@@ -108,6 +109,11 @@ class Runtime:
         result = 0
         if name == "GET_HAND":
             result = self.hands.get(a, 0)
+        elif name == "PLAYER_SET_COORDS":
+            # Player_80032768(slot, Vec3*) receives the vector in r4 and
+            # mirrors it to both player-position buffers; NameTag reads index 0.
+            position = struct.unpack(">3f", u.mem_read(b, 12))
+            self.player_pos_updates.append((a, position))
         elif name == "RANDI":
             result = self.rng % a
         elif name == "CHANGE_STATE":
@@ -364,6 +370,26 @@ class RuntimeTests(unittest.TestCase):
     def setUp(self):
         self.r = Runtime()
 
+    # This is a gameplay-visible requirement: the single nametag follows CH,
+    # not whichever hand happened to run its animation callback last.
+    def test_nametag_follows_crazy_hand_only_like_the_five_hit_move(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        ch_position = (-18.0, 32.0, 0.0)
+        mh_position = (12.5, 45.0, 0.0)
+        r.u.mem_write(r.fp(r.CH) + 0x0C, bytes([3]))
+        r.u.mem_write(r.fp(r.CH) + 0xB0, struct.pack(">3f", *ch_position))
+        r.u.mem_write(r.fp(r.MH) + 0x0C, bytes([2]))
+        r.u.mem_write(r.fp(r.MH) + 0xB0, struct.pack(">3f", *mh_position))
+
+        # MH's primary callback must not write its own position to the tag.
+        r.invoke("tag_anim", r.MH)
+        self.assertEqual(r.player_pos_updates, [])
+
+        # Only CH's callback updates the nametag's primary (index 0) position.
+        r.invoke("tag_anim", r.CH)
+        self.assertEqual(r.player_pos_updates, [(3, ch_position)])
+
     def test_pair_starts_correct_distinct_actions_and_callbacks(self):
         r = self.r
         r.invoke("start_pair", r.MH)
@@ -478,9 +504,14 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len([s for s in r.sounds if s[1] == 113]), 60)
         self.assertEqual(len([s for s in r.sounds if s[1] == 0x4E212]), 30)
         master_requests = [request for request in r.anim_requests if request[0] == r.MH]
+        partner_requests = [request for request in r.anim_requests if request[0] == r.CH]
         self.assertEqual(len(master_requests), 29)
+        self.assertEqual(partner_requests, [])
         for _, frame in master_requests:
             self.assertAlmostEqual(frame, 49.0)
+        evaluations = [event for event in r.events if event[1] == "ANIM_EVALUATE"]
+        self.assertEqual([event[2] for event in evaluations].count(r.MH), 29)
+        self.assertEqual([event[2] for event in evaluations].count(r.CH), 0)
         self.assertEqual(r.anim_seeks, [])
         self.assertEqual(r.throws, [])
         r.squeeze_frame(212)

@@ -1,6 +1,3 @@
-# 30-hit derivative of the original five-hit squeeze.
-# Keep the original startup, capture, animation callbacks and release path intact.
-# MH is still the sole coordinator; CH is reset in the same tick at each cycle.
 pair_squeeze:
 lwz 8,16(27)
 cmpwi 8,0
@@ -42,20 +39,21 @@ stw 0,0x1914(30)
 stw 0,0x1914(28)
 cmpwi 8,LONG_HOLD_COUNT
 bge throw_due
-# Clear both hands' accumulated animation evaluator state at each cycle.
-# Reinitialize both active states together; then request the master pose at 49.
-# sync_partner requests the same frame for CH on the following animation tick.
+# Re-enter the Master Hand squeeze state to apply the game's native root-motion reset.
+# Crazy Hand remains on the synchronized animation timeline.
 li 8,48
 stw 8,4(27)
+# Re-enter MH's current squeeze state so the native transition resets TransN history.
 mr 3,31
-CALL ANIM_INIT
-mr 3,29
-CALL ANIM_INIT
+lwz 4,0x10(30)
+bl change_state
 lis 0,0x4244
 stw 0,0x38(1)
 lfs 1,0x38(1)
 lwz 3,0x28(31)
 CALL ANIM_REQ_FRAME
+mr 3,31
+CALL ANIM_EVALUATE
 throw_due:
 lwz 8,16(27)
 cmpwi 8,0
