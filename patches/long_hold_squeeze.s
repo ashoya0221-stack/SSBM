@@ -42,8 +42,7 @@ stw 0,0x1914(30)
 stw 0,0x1914(28)
 cmpwi 8,LONG_HOLD_COUNT
 bge throw_due
-# Reinitialize both active states, then evaluate both hands at frame 49
-# inside the same callback so their TransN/root-motion history advances together.
+# Clear native TransN history for both hands, then evaluate the master at frame49.
 li 8,48
 stw 8,4(27)
 mr 3,31
@@ -82,10 +81,8 @@ lwz 10,0x6bc(8)
 addi 9,8,0x6a0
 dcbz 0,9
 stw 10,0x6bc(8)
-lwz 9,0x68c(8)
-stw 9,0x698(8)
-lwz 9,0x690(8)
-stw 9,0x69c(8)
-lwz 9,0x694(8)
-stw 9,0x6a0(8)
+psq_l 0,0x68c(8),0,0
+psq_st 0,0x698(8),0,0
+lfs 0,0x694(8)
+stfs 0,0x6a0(8)
 blr
