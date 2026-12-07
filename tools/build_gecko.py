@@ -31,6 +31,8 @@ DAT_HASHES = {
     "crazy": "26e4475f0e4f5f7b322bc96d652566e7737b5b9e90eceaac5c697997f2e45f60",
 }
 FUNCTIONS = {
+    # US 1.00 Player_80032768(slot, Vec3*) entry, verified in supplied main.dol.
+    "PLAYER_SET_COORDS": 0x800326E8,
     "MASTER_MOVE": 0x80150474, "CRAZY_MOVE": 0x8015B080,
     "MASTER_IDLE": 0x801506C8, "CRAZY_IDLE": 0x8015B2D4,
     "GET_HAND": 0x8015BA34, "CHANGE_STATE": 0x80069288,
@@ -103,6 +105,14 @@ def expand(source, settings):
     blobs = data_words(settings)
     calls = Counter(re.findall(r"^\s*(?:CALL|TAIL) (\w+)\s*$", source, re.M))
     thunks = {name for name, count in calls.items() if count > 1}
+    # Share high-half address loaders for one-off calls to keep room for
+    # Dolphin's 88-byte widescreen code in the same code list.
+    single_high_names = {}
+    for name, count in calls.items():
+        if count == 1:
+            high = constants[name] >> 16
+            single_high_names.setdefault(high, []).append(name)
+    shared_highs = {high for high, names in single_high_names.items() if len(names) >= 3}
     lines = []
     counter = 0
     for raw in source.splitlines():
@@ -122,8 +132,13 @@ def expand(source, settings):
                 lines.append(f"{branch} native_{name}")
             else:
                 value = constants[name]
-                lines += [f"lis 12,{value >> 16}", f"ori 12,12,{value & 0xFFFF}",
-                          "mtctr 12", "bctrl" if line.startswith("CALL ") else "bctr"]
+                high = value >> 16
+                if high in shared_highs:
+                    branch = "bl" if line.startswith("CALL ") else "b"
+                    lines += [f"li 0,{value & 0xFFFF}", f"{branch} native_high_{high:04x}"]
+                else:
+                    lines += [f"lis 12,{high}", f"ori 12,12,{value & 0xFFFF}",
+                              "mtctr 12", "bctrl" if line.startswith("CALL ") else "bctr"]
         elif line.startswith("PTR "):
             reg, target = line[4:].split(",")
             label = f"get_pc_{counter}"
@@ -143,6 +158,10 @@ def expand(source, settings):
         value = constants[name]
         veneers += [f"native_{name}:", f"lis 12,{value >> 16}",
                     f"ori 12,12,{value & 0xFFFF}", "mtctr 12", "bctr"]
+    for high in sorted(shared_highs):
+        # r0 carries a signed low-half immediate; mask it to 16 bits before OR.
+        veneers += [f"native_high_{high:04x}:", f"lis 12,{high}",
+                    "rlwinm 0,0,0,16,31", "or 12,12,0", "mtctr 12", "bctr"]
     lines[-2:-2] = veneers
     labels, pc = {}, 0
     for line in lines:
@@ -209,6 +228,19 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
                                 (ROOT / "patches/manual_grab.s").read_text()
                                 + "\n# Data use no absolute relocations.")
         if long_hold:
+            # Only Crazy Hand owns Tagtsukamu's nametag. Copy CH.cur_pos to
+            # the primary player pose consumed by the NameTag UI. Guard invalid
+            # slots to avoid the native Player_CheckSlot assertion path.
+            tag_anchor = "secondary_tick:\\n"
+            tag_update = (
+                "secondary_tick:\\nlbz 3,0x0c(30)\\n"
+                "cmplwi 3,5\\nbgt nametag_update_done\\n"
+                "addi 4,30,0xb0\\nCALL PLAYER_SET_COORDS\\n"
+                "nametag_update_done:\\n"
+            )
+            if tag_anchor not in source:
+                raise ValueError("could not locate Crazy Hand nametag callback")
+            source = source.replace(tag_anchor, tag_update, 1)
             squeeze = (ROOT / "patches/long_hold_squeeze.s").read_text()
             start = source.index("pair_squeeze:\n")
             end = source.index("pair_recovery:\n", start)
