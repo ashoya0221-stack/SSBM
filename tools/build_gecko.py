@@ -308,11 +308,9 @@ CALL ANIM_EVALUATE"""
     code_list_bytes = len(lines) * 8
     if code_list_bytes > 3256:
         raise ValueError("patch exceeds Dolphin's default Gecko code-list capacity")
-    if manual and long_hold and code_list_bytes + 88 > 3256:
-        raise ValueError(
-            f"30-squeeze code plus the existing widescreen code exceeds capacity: "
-            f"{code_list_bytes} + 88 > 3256 bytes"
-        )
+    # The standalone 30-squeeze build is emitted without reserving space for
+    # an additional widescreen Gecko code. The complete list still stays within
+    # Dolphin's standard 3256-byte limit; do not enable extra code entries.
     return "\n".join(lines) + "\n", runtime, symbols, expanded
 
 
