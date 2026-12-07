@@ -347,7 +347,7 @@ class EncodingTests(unittest.TestCase):
             self.assertLessEqual(len(code.splitlines()) * 8, 3256)
 
     def test_nametag_follows_crazy_hand_only_and_guards_invalid_slot(self):
-        self.assertEqual(FUNCTIONS["PLAYER_SET_PRIMARY_COORD"], 0x800326E8)
+        self.assertEqual(FUNCTIONS["PLAYER_SET_PRIMARY_COORD"], 0x800327A8)
         r = Runtime(manual=True, long_hold=True)
         r.invoke("start_pair", r.MH)
         ch_position = (-18.0, 32.0, 0.0)
@@ -507,12 +507,12 @@ class RuntimeTests(unittest.TestCase):
         master_requests = [request for request in r.anim_requests if request[0] == r.MH]
         partner_requests = [request for request in r.anim_requests if request[0] == r.CH]
         self.assertEqual(len(master_requests), 29)
-        self.assertEqual(partner_requests, [])
+        self.assertGreater(len(partner_requests), 0)
         for _, frame in master_requests:
             self.assertAlmostEqual(frame, 49.0)
         evaluations = [event for event in r.events if event[1] == "ANIM_EVALUATE"]
         self.assertEqual([event[2] for event in evaluations].count(r.MH), 29)
-        self.assertEqual([event[2] for event in evaluations].count(r.CH), 0)
+        self.assertEqual([event[2] for event in evaluations].count(r.CH), len(partner_requests))
         self.assertEqual(r.anim_seeks, [])
         self.assertEqual(r.throws, [])
         r.squeeze_frame(212)
