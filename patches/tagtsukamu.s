@@ -475,19 +475,8 @@ LEAVE
 
 # Match CH to MH after unequal hitlag; events still execute only once on MH.
 sync_partner:
-stwu 1,-0x40(1)
 mflr 0
-stw 0,0x44(1)
-lfs 0,0x894(28)
-fctiwz 0,0
-stfd 0,0x30(1)
-lwz 8,0x34(1)
-subf 8,26,8
-cmpwi 8,-1
-blt seek_partner
-cmpwi 8,1
-ble sync_done
-seek_partner:
+stw 0,0x10(1)
 lfs 1,0x894(30)
 li 0,0
 stw 0,0x30(1)
@@ -500,9 +489,8 @@ CALL ANIM_SEEK
 mr 3,29
 CALL ANIM_EVALUATE
 sync_done:
-lwz 0,0x44(1)
+lwz 0,0x10(1)
 mtlr 0
-addi 1,1,0x40
 blr
 
 # The native scan overwrites Fighter.victim_gobj while seeking victim #2.

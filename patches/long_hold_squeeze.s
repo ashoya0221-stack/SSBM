@@ -1,0 +1,89 @@
+# 30-hit derivative of the original five-hit squeeze.
+# Keep the original startup, capture, animation callbacks and release path intact.
+# MH is still the sole coordinator; CH is reset in the same tick at each cycle.
+reset_transn_history:
+lwz 8,0x2c(3)
+lwz 10,0x6bc(8)
+addi 9,8,0x6a0
+dcbz 0,9
+stw 10,0x6bc(8)
+psq_l f0,0x68c(8),0,qr0
+psq_st f0,0x698(8),0,qr0
+lfs 0,0x694(8)
+stfs 0,0x6a0(8)
+blr
+
+pair_squeeze:
+lwz 8,16(27)
+cmpwi 8,0
+bne pair_recovery
+lfs 0,0x894(30)
+fctiwz 0,0
+stfd 0,0x30(1)
+lwz 26,0x34(1)
+lwz 8,4(27)
+cmpw 26,8
+ble tick_done
+stw 26,4(27)
+bl sync_partner
+lwz 8,8(27)
+cmpwi 8,LONG_HOLD_COUNT
+bge throw_due
+cmpwi 8,0
+bne long_hold_next_peak
+li 9,LONG_HOLD_FIRST
+b long_hold_peak_ready
+long_hold_next_peak:
+li 9,LONG_HOLD_NEXT
+long_hold_peak_ready:
+cmpw 26,9
+blt throw_due
+mr 3,31
+bl emit_pummel
+mr 3,29
+bl emit_pummel
+mr 3,31
+lis 4,4
+ori 4,4,0xe212
+bl play_sfx
+lwz 8,8(27)
+addi 8,8,1
+stw 8,8(27)
+li 0,HITLAG_DAMAGE
+stw 0,0x1914(30)
+stw 0,0x1914(28)
+cmpwi 8,LONG_HOLD_COUNT
+bge throw_due
+# Clear native TransN history for both hands, then evaluate the master at frame49.
+li 8,48
+stw 8,4(27)
+mr 3,31
+bl reset_transn_history
+mr 3,29
+bl reset_transn_history
+lis 0,0x4244
+stw 0,0x38(1)
+lfs 1,0x38(1)
+lwz 3,0x28(31)
+CALL ANIM_REQ_FRAME
+mr 3,31
+CALL ANIM_EVALUATE
+throw_due:
+lwz 8,16(27)
+cmpwi 8,0
+bne pair_recovery
+cmpwi 26,THROW_FRAME
+blt tick_done
+mr 3,31
+li 4,9
+bl play_sfx
+mr 3,31
+bl throw_victim
+mr 3,29
+bl throw_victim
+li 0,1
+stw 0,16(27)
+
+# Match the native root-motion reset. The cleared 32-byte cache line also
+# covers lstick_angle, so preserve that unrelated field across DCBZ.
+
