@@ -110,10 +110,10 @@ class Runtime:
         if name == "GET_HAND":
             result = self.hands.get(a, 0)
         elif name == "PLAYER_SET_COORDS":
-            # Player_80032828(slot, index, Vec3*) receives the vector in r5.
-            position_ptr = self.reg(5)
-            position = struct.unpack(">3f", u.mem_read(position_ptr, 12))
-            self.player_pos_updates.append((a, b, position))
+            # Player_80032768(slot, Vec3*) receives the vector in r4 and
+            # mirrors it to both player-position buffers; NameTag reads index 0.
+            position = struct.unpack(">3f", u.mem_read(b, 12))
+            self.player_pos_updates.append((a, position))
         elif name == "RANDI":
             result = self.rng % a
         elif name == "CHANGE_STATE":
@@ -388,7 +388,7 @@ class RuntimeTests(unittest.TestCase):
 
         # Only CH's callback updates the nametag's primary (index 0) position.
         r.invoke("tag_anim", r.CH)
-        self.assertEqual(r.player_pos_updates, [(3, 0, ch_position)])
+        self.assertEqual(r.player_pos_updates, [(3, ch_position)])
 
     def test_pair_starts_correct_distinct_actions_and_callbacks(self):
         r = self.r
