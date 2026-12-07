@@ -1,22 +1,3 @@
-# Reproduce the native Fighter_ChangeMotionState root-motion history reset.
-# r3 = hand GObj. The TransN fields are animation offsets, not world position.
-# Reset the native TransN root-motion history at a manual squeeze rewind.
-# The reset mirrors the primary branch of Fighter_ChangeMotionState.
-reset_root_motion:
-lwz 4,0x2c(3)
-li 0,0
-stw 0,0x6a4(4)
-stw 0,0x6a8(4)
-stw 0,0x6ac(4)
-stw 0,0x6b0(4)
-stw 0,0x6b4(4)
-stw 0,0x6b8(4)
-lmw 7,0x68c(4)
-stw 7,0x698(4)
-stw 8,0x69c(4)
-stw 9,0x6a0(4)
-blr
-
 pair_squeeze:
 lwz 8,16(27)
 cmpwi 8,0
@@ -62,10 +43,10 @@ bge throw_due
 # inside the same callback so their TransN/root-motion history advances together.
 li 8,48
 stw 8,4(27)
+# Re-enter MH's current squeeze state so the native transition resets TransN history.
 mr 3,31
-CALL ANIM_INIT
-mr 3,29
-CALL ANIM_INIT
+lwz 4,0x10(30)
+bl change_state
 lis 0,0x4244
 stw 0,0x38(1)
 lfs 1,0x38(1)
