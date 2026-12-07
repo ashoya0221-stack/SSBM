@@ -48,8 +48,6 @@ li 8,48
 stw 8,4(27)
 mr 3,31
 CALL ANIM_INIT
-mr 3,29
-CALL ANIM_INIT
 lis 0,0x4244
 stw 0,0x38(1)
 lfs 1,0x38(1)
