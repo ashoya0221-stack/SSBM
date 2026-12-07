@@ -42,9 +42,8 @@ stw 0,0x1914(30)
 stw 0,0x1914(28)
 cmpwi 8,LONG_HOLD_COUNT
 bge throw_due
-# Clear both hands' accumulated animation evaluator state at each cycle.
-# Reinitialize both active states together; then request the master pose at 49.
-# sync_partner requests the same frame for CH on the following animation tick.
+# Reinitialize both active states, then evaluate both hands at frame 49
+# inside the same callback so their TransN/root-motion history advances together.
 li 8,48
 stw 8,4(27)
 mr 3,31
@@ -56,6 +55,13 @@ stw 0,0x38(1)
 lfs 1,0x38(1)
 lwz 3,0x28(31)
 CALL ANIM_REQ_FRAME
+mr 3,31
+CALL ANIM_EVALUATE
+lfs 1,0x38(1)
+lwz 3,0x28(29)
+CALL ANIM_REQ_FRAME
+mr 3,29
+CALL ANIM_EVALUATE
 throw_due:
 lwz 8,16(27)
 cmpwi 8,0
