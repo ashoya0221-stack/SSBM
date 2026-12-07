@@ -27,7 +27,27 @@ jobs:
       - name: Install PPC assembler and emulator
         run: python -m pip install -r requirements-dev.txt
 
-      - name: Run repository tests
+      - name: Run the five pre-submission acceptance checks
+        run: |
+          python - <<'PY'
+          import sys
+          import unittest
+          sys.path.insert(0, "tests")
+          from test_gecko_runtime import EncodingTests, RuntimeTests
+
+          suite = unittest.TestSuite([
+              EncodingTests("test_manual_30_variant_keeps_the_original_five_hit_startup_path"),
+              RuntimeTests("test_manual_entry_callback_starts_master_hand_move"),
+              RuntimeTests("test_pair_starts_correct_distinct_actions_and_callbacks"),
+              RuntimeTests("test_manual_30_squeeze_addon_keeps_v5_startup_and_releases_after_30"),
+              RuntimeTests("test_nametag_follows_crazy_hand_only_like_the_five_hit_move"),
+          ])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful():
+              raise SystemExit(1)
+          PY
+
+      - name: Run the complete repository test suite
         run: python -m unittest discover -s tests -v
 
       - name: Build 30-squeeze Gecko from the original five-hit manual variant
