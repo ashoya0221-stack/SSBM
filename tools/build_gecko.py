@@ -105,14 +105,7 @@ def expand(source, settings):
     blobs = data_words(settings)
     calls = Counter(re.findall(r"^\s*(?:CALL|TAIL) (\w+)\s*$", source, re.M))
     thunks = {name for name, count in calls.items() if count > 1}
-    # Share high-half address loaders for one-off calls to keep room for
-    # Dolphin's 88-byte widescreen code in the same code list.
-    single_high_names = {}
-    for name, count in calls.items():
-        if count == 1:
-            high = constants[name] >> 16
-            single_high_names.setdefault(high, []).append(name)
-    shared_highs = {high for high, names in single_high_names.items() if len(names) >= 3}
+    single_calls = {name for name, count in calls.items() if count == 1}
     lines = []
     counter = 0
     for raw in source.splitlines():
@@ -127,21 +120,17 @@ def expand(source, settings):
                 lines.append("blr")
         elif line.startswith(("CALL ", "TAIL ")):
             name = line.split()[1]
+            value = constants[name]
             if name in thunks:
                 branch = "bl" if line.startswith("CALL ") else "b"
                 lines.append(f"{branch} native_{name}")
+            elif name in single_calls:
+                branch = "bl" if line.startswith("CALL ") else "b"
+                lines += [f"lis 0,{value >> 16}", f"ori 0,0,{value & 0xFFFF}",
+                          f"{branch} native_call_r0"]
             else:
-                value = constants[name]
-                high = value >> 16
-                if high in shared_highs:
-                    branch = "bl" if line.startswith("CALL ") else "b"
-                    low = value & 0xFFFF
-                    if low >= 0x8000:
-                        low -= 0x10000
-                    lines += [f"li 0,{low}", f"{branch} native_high_{high:04x}"]
-                else:
-                    lines += [f"lis 12,{high}", f"ori 12,12,{value & 0xFFFF}",
-                              "mtctr 12", "bctrl" if line.startswith("CALL ") else "bctr"]
+                lines += [f"lis 12,{value >> 16}", f"ori 12,12,{value & 0xFFFF}",
+                          "mtctr 12", "bctrl" if line.startswith("CALL ") else "bctr"]
         elif line.startswith("PTR "):
             reg, target = line[4:].split(",")
             label = f"get_pc_{counter}"
@@ -161,10 +150,10 @@ def expand(source, settings):
         value = constants[name]
         veneers += [f"native_{name}:", f"lis 12,{value >> 16}",
                     f"ori 12,12,{value & 0xFFFF}", "mtctr 12", "bctr"]
-    for high in sorted(shared_highs):
-        # r0 carries a signed low-half immediate; mask it to 16 bits before OR.
-        veneers += [f"native_high_{high:04x}:", f"lis 12,{high}",
-                    "rlwinm 0,0,0,16,31", "or 12,12,0", "mtctr 12", "bctr"]
+    if single_calls:
+        # r0 holds an absolute native target; the helper tail-calls it while
+        # preserving LR from the original CALL (or inherited TAIL caller).
+        veneers += ["native_call_r0:", "mtctr 0", "bctr"]
     lines[-2:-2] = veneers
     labels, pc = {}, 0
     for line in lines:
