@@ -38,6 +38,7 @@ class Runtime:
         self.hands = {27: self.MH, 28: self.CH}
         self.frames_remaining = {}
         self.damage = {self.A: 0, self.B: 0}
+        self.player_pos_updates = []
         self.pummels, self.throws, self.cuts = [], [], []
         self.throw_data = {}
         self.throw_angles = {}
@@ -108,6 +109,9 @@ class Runtime:
         result = 0
         if name == "GET_HAND":
             result = self.hands.get(a, 0)
+        elif name == "PLAYER_SET_COORDS":
+            position = struct.unpack(">3f", u.mem_read(b, 12))
+            self.player_pos_updates.append((a, self.reg(4), position))
         elif name == "RANDI":
             result = self.rng % a
         elif name == "CHANGE_STATE":
@@ -363,6 +367,23 @@ class EncodingTests(unittest.TestCase):
 class RuntimeTests(unittest.TestCase):
     def setUp(self):
         self.r = Runtime()
+
+    def test_tag_anim_updates_the_player_coordinate_used_by_nametag(self):
+        r = Runtime()
+        r.invoke("start_pair", r.MH)
+        expected = {
+            r.MH: (12.5, 45.0, 0.0),
+            r.CH: (-18.0, 32.0, 0.0),
+        }
+        for hand, slot in ((r.MH, 2), (r.CH, 3)):
+            fp = r.fp(hand)
+            r.u.mem_write(fp + 0x0C, bytes([slot]))
+            r.u.mem_write(fp + 0xB0, struct.pack(">3f", *expected[hand]))
+            r.invoke("tag_anim", hand)
+        self.assertEqual(
+            r.player_pos_updates,
+            [(2, 0, expected[r.MH]), (3, 0, expected[r.CH])],
+        )
 
     def test_pair_starts_correct_distinct_actions_and_callbacks(self):
         r = self.r
