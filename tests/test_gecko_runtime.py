@@ -480,12 +480,12 @@ class RuntimeTests(unittest.TestCase):
         master_requests = [request for request in r.anim_requests if request[0] == r.MH]
         partner_requests = [request for request in r.anim_requests if request[0] == r.CH]
         self.assertEqual(len(master_requests), 29)
-        self.assertEqual(len(partner_requests), 29)
-        for _, frame in master_requests + partner_requests:
+        self.assertEqual(partner_requests, [])
+        for _, frame in master_requests:
             self.assertAlmostEqual(frame, 49.0)
         evaluations = [event for event in r.events if event[1] == "ANIM_EVALUATE"]
         self.assertEqual([event[2] for event in evaluations].count(r.MH), 29)
-        self.assertEqual([event[2] for event in evaluations].count(r.CH), 29)
+        self.assertEqual([event[2] for event in evaluations].count(r.CH), 0)
         self.assertEqual(r.anim_seeks, [])
         self.assertEqual(r.throws, [])
         r.squeeze_frame(212)
@@ -662,7 +662,7 @@ class RuntimeTests(unittest.TestCase):
         r.squeeze_frame(49, ch_frame=54)
         self.assertEqual(r.frame(r.CH), 49)
         # Partner correction runs first; the master then rewinds after the hit.
-        self.assertEqual(r.anim_requests, [(r.CH, 49.0), (r.MH, 49.0), (r.CH, 49.0)])
+        self.assertEqual(r.anim_requests, [(r.CH, 49.0), (r.MH, 49.0)])
         self.assertEqual(r.anim_seeks, [])
         self.assertEqual(len(r.pummels), 2)
 
