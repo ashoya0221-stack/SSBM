@@ -5,6 +5,7 @@ import struct
 import unittest
 
 from tools.build_gecko import ROOT, FUNCTIONS, build, c2, data_words
+from tools.packed_runtime import pack_runtime, pack_runtime_compact, unpack_runtime
 
 try:
     from unicorn import Uc, UC_ARCH_PPC, UC_MODE_PPC32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
@@ -27,9 +28,9 @@ class Runtime:
     A = 0x80400200
     B = 0x80400300
 
-    def __init__(self, force_combo=False, manual=False):
+    def __init__(self, force_combo=False, manual=False, long_hold=False):
         self.manual = manual
-        self.text, self.code, self.symbols, _ = build(SETTINGS, force_combo, manual)
+        self.text, self.code, self.symbols, _ = build(SETTINGS, force_combo, manual, long_hold)
         self.u = Uc(UC_ARCH_PPC, UC_MODE_PPC32 | UC_MODE_BIG_ENDIAN)
         self.u.mem_map(0x80000000, 0x1800000)
         self.u.mem_write(self.BASE, self.code)
@@ -41,6 +42,9 @@ class Runtime:
         self.throw_data = {}
         self.throw_angles = {}
         self.moves = []
+        self.anim_seeks = []
+        self.anim_requests = []
+        self.jobj_to_gobj = {}
         self.sounds, self.events = [], []
         self.invocation = 0
         self.hitboxes, self.hit_once = {}, set()
@@ -54,6 +58,9 @@ class Runtime:
         for i, obj in enumerate((self.MH, self.CH, self.A, self.B)):
             fp = 0x80500000 + i * 0x10000
             self.write(obj + 0x2C, fp)
+            jobj = 0x80680000 + i * 0x1000
+            self.write(obj + 0x28, jobj)
+            self.jobj_to_gobj[jobj] = obj
             self.write(fp + 4, 27 + i if i < 2 else 0)
             self.write(fp + 0x10, 341)
             self.write(fp + 0x1844, 0x3F800000)
@@ -157,9 +164,19 @@ class Runtime:
             position = struct.unpack(">3f", u.mem_read(b, 12))
             self.hit_effects.append((a, position, self.reg(5)))
         elif name == "ANIM_SEEK":
-            bits = u.reg_read(UC_PPC_REG_FPR0 + 1)
-            frame = struct.unpack(">d", struct.pack(">Q", bits))[0]
-            self.set_frame(a, frame)
+            values = tuple(
+                struct.unpack(">d", struct.pack(">Q", u.reg_read(UC_PPC_REG_FPR0 + i)))[0]
+                for i in (1, 2, 3)
+            )
+            self.anim_seeks.append((a, *values))
+            self.set_frame(a, values[0])
+        elif name == "ANIM_REQ_FRAME":
+            frame = struct.unpack(
+                ">d", struct.pack(">Q", u.reg_read(UC_PPC_REG_FPR0 + 1))
+            )[0]
+            obj = self.jobj_to_gobj[a]
+            self.anim_requests.append((obj, frame))
+            self.set_frame(obj, frame)
         elif name == "APPLY_THROW":
             assert self.read(self.fp(a) + 0x1A58) == b
             assert self.read(self.fp(b) + 0x1A58) == a
@@ -286,6 +303,22 @@ class Runtime:
         pass
 
 
+class RuntimePackingTests(unittest.TestCase):
+    def test_compact_packer_roundtrips_and_never_exceeds_greedy_size(self):
+        samples = (
+            b"abc" * 257,
+            b"ABCD" * 400 + b"XYZ" * 80,
+            bytes(range(256)) * 5,
+            (b"\\x7c\\x08\\x02\\xa6\\x94\\x21\\xff\\xa0" * 180)
+            + bytes(range(128)),
+        )
+        for sample in samples:
+            with self.subTest(size=len(sample)):
+                packed = pack_runtime_compact(sample)
+                self.assertEqual(unpack_runtime(packed, len(sample)), sample)
+                self.assertLessEqual(len(packed), len(pack_runtime(sample)))
+
+
 class EncodingTests(unittest.TestCase):
     def test_native_damage_and_own_victim_filter(self):
         words = data_words(SETTINGS)
@@ -306,6 +339,18 @@ class EncodingTests(unittest.TestCase):
         for forced, manual in ((False, False), (True, False), (False, True)):
             code, *_ = build(SETTINGS, forced, manual)
             self.assertLessEqual(len(code.splitlines()) * 8, 3256)
+
+    def test_manual_30_variant_keeps_the_original_five_hit_startup_path(self):
+        base_code, *_ = build(SETTINGS, manual=True)
+        long_code, _, _, expanded = build(SETTINGS, manual=True, long_hold=True)
+        self.assertIn("native_ANIM_REQ_FRAME:", expanded)
+        self.assertNotIn("native_ANIM_SEEK:", expanded)
+        distributed = (ROOT / "dist/Tagtsukamu-US-1.00-manual.txt").read_text()
+        self.assertEqual(base_code, distributed)
+        self.assertIn("C215A114", long_code)
+        self.assertNotIn("C2150320", long_code)
+        self.assertNotIn("C206D94C", long_code)
+        self.assertLessEqual(len(long_code.splitlines()) * 8 + 88, 3256)
 
     def test_c2_branch_back_slot_and_line_count(self):
         for count in (1, 2, 3):
@@ -376,6 +421,77 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual([e[2] for e in creates], [r.MH, r.CH])
         resets = [e for e in r.events if e[1] == "RESET_HIT_VICTIMS"]
         self.assertEqual(len(resets), 4)
+
+    def test_manual_entry_callback_starts_master_hand_move(self):
+        r = Runtime(manual=True, long_hold=True)
+        # The installed hook appends a branch-back trampoline after runtime_end.
+        # The test harness supplies a return instruction in place of that trampoline.
+        r.u.mem_write(r.BASE + len(r.code), struct.pack(">I", 0x4E800020))
+        r.invoke("manual_entry", r.CH)
+        self.assertEqual(len(r.moves), 1)
+        hand, callback, destination = r.moves[0]
+        self.assertEqual(hand, r.MH)
+        self.assertEqual(callback, r.BASE + r.symbols["start_pair"])
+        self.assertEqual(destination, (44.0, 30.0, 0.0))
+        self.assertEqual(r.read(r.fp(r.CH) + 0x10), 384)
+
+        # The native MASTER_MOVE callback invokes start_pair after MH arrives.
+        r.invoke("start_pair", r.MH)
+        self.assertEqual(r.read(r.fp(r.MH) + 0x10), 385)
+        self.assertEqual(r.read(r.fp(r.CH) + 0x10), 380)
+
+    def test_manual_30_variant_recovers_if_squeeze_animation_stalls(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        self.assertTrue(r.capture(r.MH, r.A))
+        self.assertTrue(r.capture(r.CH, r.B))
+        r.finish_grab()
+
+        for _ in range(1800):
+            r.invoke("tag_anim", r.MH)
+
+        self.assertEqual(r.cuts, [r.B, r.A])
+        self.assertEqual(r.throws, [])
+        self.assertEqual(r.read(r.fp(r.MH) + 0x10), 341)
+        self.assertEqual(r.read(r.fp(r.CH) + 0x10), 341)
+
+    def test_manual_30_squeeze_addon_keeps_v5_startup_and_releases_after_30(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        for obj in (r.MH, r.CH):
+            r.set_frame(obj, 46)
+            r.invoke("tag_anim", obj)
+        self.assertTrue(r.capture(r.MH, r.A))
+        self.assertTrue(r.capture(r.CH, r.B))
+        r.finish_grab()
+
+        for frame in range(50):
+            r.squeeze_frame(frame)
+        self.assertEqual(r.damage, {r.A: 6, r.B: 7})
+        for _ in range(29):
+            for frame in range(50, 79):
+                r.squeeze_frame(frame)
+
+        self.assertEqual(len(r.pummels), 60)
+        self.assertEqual(sum(p[2] for p in r.pummels if p[0] == r.MH), 180)
+        self.assertEqual(sum(p[2] for p in r.pummels if p[0] == r.CH), 210)
+        self.assertEqual(len([s for s in r.sounds if s[1] == 113]), 60)
+        self.assertEqual(len([s for s in r.sounds if s[1] == 0x4E212]), 30)
+        master_requests = [request for request in r.anim_requests if request[0] == r.MH]
+        partner_requests = [request for request in r.anim_requests if request[0] == r.CH]
+        self.assertEqual(len(master_requests), 29)
+        self.assertEqual(partner_requests, [])
+        for _, frame in master_requests:
+            self.assertAlmostEqual(frame, 49.0)
+        evaluations = [event for event in r.events if event[1] == "ANIM_EVALUATE"]
+        self.assertEqual([event[2] for event in evaluations].count(r.MH), 29)
+        self.assertEqual([event[2] for event in evaluations].count(r.CH), 0)
+        self.assertEqual(r.anim_seeks, [])
+        self.assertEqual(r.throws, [])
+        r.squeeze_frame(212)
+        self.assertEqual(r.damage, {r.A: 192, r.B: 226})
+        self.assertEqual([(h, v, d) for h, v, d in r.throws],
+                         [(r.MH, r.A, 12), (r.CH, r.B, 16)])
 
     def test_manual_edition_keeps_v4_damage_audio_and_two_victim_release(self):
         for hand, damage in ((Runtime.MH, 42), (Runtime.CH, 51)):
@@ -535,6 +651,19 @@ class RuntimeTests(unittest.TestCase):
         r.finish_grab()
         r.squeeze_frame(49, ch_frame=54)
         self.assertEqual(r.frame(r.CH), 49)
+        self.assertEqual(len(r.pummels), 2)
+
+    def test_manual_30_sync_requests_partner_frame_without_rebuilding_skeleton(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        self.assertTrue(r.capture(r.MH, r.A))
+        self.assertTrue(r.capture(r.CH, r.B))
+        r.finish_grab()
+        r.squeeze_frame(49, ch_frame=54)
+        self.assertEqual(r.frame(r.CH), 49)
+        # Partner correction runs first; the master then rewinds after the hit.
+        self.assertEqual(r.anim_requests, [(r.CH, 49.0), (r.MH, 49.0)])
+        self.assertEqual(r.anim_seeks, [])
         self.assertEqual(len(r.pummels), 2)
 
     def test_partner_death_releases_held_victim_and_recovers(self):
