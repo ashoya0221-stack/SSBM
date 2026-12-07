@@ -202,8 +202,7 @@ secondary_tick:
 # Player_poses.transformed[0], so mirror CH.cur_pos into that primary slot.
 # Never let Master Hand overwrite the same slot.
 lbz 3,0x0c(30)
-li 4,0
-addi 5,30,0xb0
+addi 4,30,0xb0
 CALL PLAYER_SET_COORDS
 li 3,27
 CALL GET_HAND
