@@ -368,6 +368,8 @@ class RuntimeTests(unittest.TestCase):
     def setUp(self):
         self.r = Runtime()
 
+    # This is a gameplay-visible requirement: the single nametag follows CH,
+    # not whichever hand happened to run its animation callback last.
     def test_nametag_follows_crazy_hand_only_like_the_five_hit_move(self):
         r = Runtime(manual=True, long_hold=True)
         r.invoke("start_pair", r.MH)
