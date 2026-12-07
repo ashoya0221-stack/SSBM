@@ -348,31 +348,39 @@ class EncodingTests(unittest.TestCase):
             self.assertLessEqual(len(code.splitlines()) * 8, 3256)
 
     def test_nametag_follows_crazy_hand_only_and_guards_invalid_slot(self):
+        # Native Fighter_procPlayer calls Player_800327A8(slot,index,&cur_pos)
+        # immediately after this hook. NameTag reads the primary pose (index 0).
         self.assertEqual(FUNCTIONS["PLAYER_SET_PRIMARY_COORD"], 0x800327A8)
         r = Runtime(manual=True, long_hold=True)
-        r.invoke("start_pair", r.MH)
-        ch_position = (-18.0, 32.0, 0.0)
-        mh_position = (12.5, 45.0, 0.0)
-        r.u.mem_write(r.fp(r.CH) + 0x0C, bytes([3]))
-        r.u.mem_write(r.fp(r.CH) + 0xB0, struct.pack(">3f", *ch_position))
-        r.u.mem_write(r.fp(r.MH) + 0x0C, bytes([2]))
-        r.u.mem_write(r.fp(r.MH) + 0xB0, struct.pack(">3f", *mh_position))
 
-        r.invoke("tag_anim", r.MH)
-        self.assertEqual(r.player_pos_updates, [])
-        r.invoke("tag_anim", r.CH)
-        self.assertEqual(r.player_pos_updates, [(3, 0, ch_position)])
+        # Crazy Hand: redirect its pose update to primary index 0.
+        r.run_hook(3, {31: r.fp(r.CH), 3: 3, 4: 1})
+        self.assertEqual(r.reg(3), 3)
+        self.assertEqual(r.reg(4), 0)
+        self.assertEqual(r.reg(5), r.fp(r.CH) + 0xB0)
 
-        r.player_pos_updates.clear()
-        r.u.mem_write(r.fp(r.CH) + 0x0C, bytes([0xFF]))
-        r.invoke("tag_anim", r.CH)
-        self.assertEqual(r.player_pos_updates, [])
+        # Master Hand remains on its native sub-fighter index.
+        r.run_hook(3, {31: r.fp(r.MH), 3: 2, 4: 1})
+        self.assertEqual(r.reg(3), 2)
+        self.assertEqual(r.reg(4), 1)
+        self.assertEqual(r.reg(5), r.fp(r.MH) + 0xB0)
+
+        # Invalid slots are guarded; do not redirect their index.
+        r.run_hook(3, {31: r.fp(r.CH), 3: 0xFF, 4: 1})
+        self.assertEqual(r.reg(4), 1)
+        self.assertEqual(r.reg(5), r.fp(r.CH) + 0xB0)
 
     def test_manual_30_variant_keeps_the_original_five_hit_startup_path(self):
         base_code, *_ = build(SETTINGS, manual=True)
         long_code, _, _, expanded = build(SETTINGS, manual=True, long_hold=True)
         self.assertIn("native_ANIM_REQ_FRAME:", expanded)
         self.assertNotIn("native_ANIM_SEEK:", expanded)
+        squeeze_path = expanded.split("pair_squeeze:", 1)[1].split("throw_due:", 1)[0]
+        self.assertNotIn("ANIM_INIT", squeeze_path)
+        self.assertNotIn("ANIM_EVALUATE", squeeze_path)
+        sync_path = expanded.split("sync_partner:", 1)[1].split("valid_victim:", 1)[0]
+        self.assertNotIn("ANIM_EVALUATE", sync_path)
+        self.assertIn("C206D918", long_code)
         distributed = (ROOT / "dist/Tagtsukamu-US-1.00-manual.txt").read_text()
         self.assertEqual(base_code, distributed)
         self.assertIn("C215A114", long_code)
@@ -492,6 +500,8 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(r.capture(r.MH, r.A))
         self.assertTrue(r.capture(r.CH, r.B))
         r.finish_grab()
+        anim_init_before = sum(event[1] == "ANIM_INIT" for event in r.events)
+        anim_evaluate_before = sum(event[1] == "ANIM_EVALUATE" for event in r.events)
 
         for frame in range(50):
             r.squeeze_frame(frame)
@@ -511,9 +521,8 @@ class RuntimeTests(unittest.TestCase):
         self.assertGreater(len(partner_requests), 0)
         for _, frame in master_requests:
             self.assertAlmostEqual(frame, 49.0)
-        evaluations = [event for event in r.events if event[1] == "ANIM_EVALUATE"]
-        self.assertEqual([event[2] for event in evaluations].count(r.MH), 29)
-        self.assertEqual([event[2] for event in evaluations].count(r.CH), len(partner_requests))
+        self.assertEqual(sum(event[1] == "ANIM_INIT" for event in r.events), anim_init_before)
+        self.assertEqual(sum(event[1] == "ANIM_EVALUATE" for event in r.events), anim_evaluate_before)
         self.assertEqual(r.anim_seeks, [])
         self.assertEqual(r.throws, [])
         r.squeeze_frame(212)
@@ -687,10 +696,14 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(r.capture(r.MH, r.A))
         self.assertTrue(r.capture(r.CH, r.B))
         r.finish_grab()
+        anim_init_before = sum(event[1] == "ANIM_INIT" for event in r.events)
+        anim_evaluate_before = sum(event[1] == "ANIM_EVALUATE" for event in r.events)
         r.squeeze_frame(49, ch_frame=54)
         self.assertEqual(r.frame(r.CH), 49)
-        # Partner correction runs first; the master then rewinds after the hit.
-        self.assertEqual(r.anim_requests, [(r.CH, 49.0), (r.MH, 49.0)])
+        # Coordinator correction, then both root-frame requests for the next cycle.
+        self.assertEqual(r.anim_requests, [(r.CH, 49.0), (r.MH, 49.0), (r.CH, 49.0)])
+        self.assertEqual(sum(event[1] == "ANIM_INIT" for event in r.events), anim_init_before)
+        self.assertEqual(sum(event[1] == "ANIM_EVALUATE" for event in r.events), anim_evaluate_before)
         self.assertEqual(r.anim_seeks, [])
         self.assertEqual(len(r.pummels), 2)
 
