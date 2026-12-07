@@ -111,7 +111,8 @@ class Runtime:
             result = self.hands.get(a, 0)
         elif name == "PLAYER_SET_PRIMARY_COORD":
             # US 1.00 updater ABI: (player_slot, index, Vec3*).
-            self.assertEqual(b, 0)
+            if b != 0:
+                raise AssertionError("NameTag must update only transformed pose index 0")
             position = struct.unpack(">3f", u.mem_read(self.reg(5), 12))
             self.player_pos_updates.append((a, b, position))
         elif name == "RANDI":
