@@ -211,8 +211,17 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
                                 (ROOT / "patches/manual_grab.s").read_text()
                                 + "\n# Data use no absolute relocations.")
         if long_hold:
+            # The NameTag UI reads the primary player slot. In the 30-hit
+            # variant only, update that slot from Crazy Hand's current position.
+            nametag_old = "secondary_tick:\\nli 3,27\\nCALL GET_HAND"
+            nametag_new = ("secondary_tick:\\nlbz 3,0x0c(30)\\n"
+                           "addi 4,30,0xb0\\nCALL PLAYER_SET_COORDS\\n"
+                           "li 3,27\\nCALL GET_HAND")
+            if nametag_old not in source:
+                raise ValueError("could not locate Crazy Hand secondary callback for nametag sync")
+            source = source.replace(nametag_old, nametag_new, 1)
             squeeze = (ROOT / "patches/long_hold_squeeze.s").read_text()
-            start = source.index("pair_squeeze:\n")
+            start = source.index("pair_squeeze:\\n")
             end = source.index("pair_recovery:\n", start)
             source = source[:start] + squeeze + source[end:]
             # Rewind only the JObj animation frame. The native ANIM_SEEK wrapper
