@@ -135,7 +135,10 @@ def expand(source, settings):
                 high = value >> 16
                 if high in shared_highs:
                     branch = "bl" if line.startswith("CALL ") else "b"
-                    lines += [f"li 0,{value & 0xFFFF}", f"{branch} native_high_{high:04x}"]
+                    low = value & 0xFFFF
+                    if low >= 0x8000:
+                        low -= 0x10000
+                    lines += [f"li 0,{low}", f"{branch} native_high_{high:04x}"]
                 else:
                     lines += [f"lis 12,{high}", f"ori 12,12,{value & 0xFFFF}",
                               "mtctr 12", "bctrl" if line.startswith("CALL ") else "bctr"]
@@ -231,12 +234,12 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
             # Only Crazy Hand owns Tagtsukamu's nametag. Copy CH.cur_pos to
             # the primary player pose consumed by the NameTag UI. Guard invalid
             # slots to avoid the native Player_CheckSlot assertion path.
-            tag_anchor = "secondary_tick:\\n"
+            tag_anchor = "secondary_tick:\n"
             tag_update = (
-                "secondary_tick:\\nlbz 3,0x0c(30)\\n"
-                "cmplwi 3,5\\nbgt nametag_update_done\\n"
-                "addi 4,30,0xb0\\nCALL PLAYER_SET_COORDS\\n"
-                "nametag_update_done:\\n"
+                "secondary_tick:\nlbz 3,0x0c(30)\n"
+                "cmplwi 3,5\nbgt nametag_update_done\n"
+                "addi 4,30,0xb0\nCALL PLAYER_SET_COORDS\n"
+                "nametag_update_done:\n"
             )
             if tag_anchor not in source:
                 raise ValueError("could not locate Crazy Hand nametag callback")
