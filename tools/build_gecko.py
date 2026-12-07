@@ -31,6 +31,7 @@ DAT_HASHES = {
     "crazy": "26e4475f0e4f5f7b322bc96d652566e7737b5b9e90eceaac5c697997f2e45f60",
 }
 FUNCTIONS = {
+    # Primary player-coordinate updater used by the Crazy Hand-owned nametag.
     "PLAYER_SET_COORDS": 0x80032828,
     "MASTER_MOVE": 0x80150474, "CRAZY_MOVE": 0x8015B080,
     "MASTER_IDLE": 0x801506C8, "CRAZY_IDLE": 0x8015B2D4,
