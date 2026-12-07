@@ -109,10 +109,11 @@ class Runtime:
         result = 0
         if name == "GET_HAND":
             result = self.hands.get(a, 0)
-        elif name == "PLAYER_SET_COORDS":
-            # US 1.00 updater ABI: (player_slot, Vec3*).
-            position = struct.unpack(">3f", u.mem_read(b, 12))
-            self.player_pos_updates.append((a, position))
+        elif name == "PLAYER_SET_PRIMARY_COORD":
+            # US 1.00 updater ABI: (player_slot, index, Vec3*).
+            self.assertEqual(b, 0)
+            position = struct.unpack(">3f", u.mem_read(self.reg(5), 12))
+            self.player_pos_updates.append((a, b, position))
         elif name == "RANDI":
             result = self.rng % a
         elif name == "CHANGE_STATE":
@@ -346,7 +347,7 @@ class EncodingTests(unittest.TestCase):
             self.assertLessEqual(len(code.splitlines()) * 8, 3256)
 
     def test_nametag_follows_crazy_hand_only_and_guards_invalid_slot(self):
-        self.assertEqual(FUNCTIONS["PLAYER_SET_COORDS"], 0x800326E8)
+        self.assertEqual(FUNCTIONS["PLAYER_SET_PRIMARY_COORD"], 0x800326E8)
         r = Runtime(manual=True, long_hold=True)
         r.invoke("start_pair", r.MH)
         ch_position = (-18.0, 32.0, 0.0)
@@ -359,7 +360,7 @@ class EncodingTests(unittest.TestCase):
         r.invoke("tag_anim", r.MH)
         self.assertEqual(r.player_pos_updates, [])
         r.invoke("tag_anim", r.CH)
-        self.assertEqual(r.player_pos_updates, [(3, ch_position)])
+        self.assertEqual(r.player_pos_updates, [(3, 0, ch_position)])
 
         r.player_pos_updates.clear()
         r.u.mem_write(r.fp(r.CH) + 0x0C, bytes([0xFF]))
@@ -369,7 +370,7 @@ class EncodingTests(unittest.TestCase):
     def test_manual_30_variant_keeps_the_original_five_hit_startup_path(self):
         base_code, *_ = build(SETTINGS, manual=True)
         long_code, _, _, expanded = build(SETTINGS, manual=True, long_hold=True)
-        self.assertIn("native_call_r0:", expanded)
+        self.assertIn("native_ANIM_REQ_FRAME:", expanded)
         self.assertNotIn("native_ANIM_SEEK:", expanded)
         distributed = (ROOT / "dist/Tagtsukamu-US-1.00-manual.txt").read_text()
         self.assertEqual(base_code, distributed)
