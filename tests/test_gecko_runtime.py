@@ -666,6 +666,32 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(r.anim_seeks, [])
         self.assertEqual(len(r.pummels), 2)
 
+    def test_manual_30_resets_transn_root_motion_history_for_both_hands(self):
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        self.assertTrue(r.capture(r.MH, r.A))
+        self.assertTrue(r.capture(r.CH, r.B))
+        r.finish_grab()
+
+        offsets = (0x6A4, 0x6A8, 0x6AC, 0x6B0, 0x6B4, 0x6B8)
+        for hand in (r.MH, r.CH):
+            fp = r.fp(hand)
+            for index, offset in enumerate(offsets):
+                r.write(fp + offset, 0x3F000001 + index)
+            for index, offset in enumerate((0x68C, 0x690, 0x694)):
+                r.write(fp + offset, 0x41000000 + index)
+                r.write(fp + 0x698 + index * 4, 0x40000000 + index)
+
+        r.squeeze_frame(49, ch_frame=54)
+
+        for hand in (r.MH, r.CH):
+            fp = r.fp(hand)
+            for offset in offsets:
+                self.assertEqual(r.read(fp + offset), 0)
+            for index, offset in enumerate((0x68C, 0x690, 0x694)):
+                self.assertEqual(r.read(fp + 0x698 + index * 4),
+                                 r.read(fp + offset))
+
     def test_partner_death_releases_held_victim_and_recovers(self):
         r = self.r
         r.invoke("start_pair", r.MH)
