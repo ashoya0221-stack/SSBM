@@ -167,6 +167,13 @@ tag_anim:
 ENTER
 mr 31,3
 lwz 30,0x2c(31)
+# NameTag reads Player_poses.transformed[0], while Fighter_procPlayer may
+# update only the current sub-fighter slot. Mirror this hand's position into
+# the nametag's primary slot before the NameTag UI proc runs.
+lbz 3,0x0c(30)
+li 4,0
+addi 5,30,0xb0
+CALL PLAYER_SET_COORDS
 lwz 0,4(30)
 cmpwi 0,28
 beq secondary_tick
