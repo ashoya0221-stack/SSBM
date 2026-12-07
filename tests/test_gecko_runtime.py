@@ -110,8 +110,10 @@ class Runtime:
         if name == "GET_HAND":
             result = self.hands.get(a, 0)
         elif name == "PLAYER_SET_COORDS":
-            position = struct.unpack(">3f", u.mem_read(b, 12))
-            self.player_pos_updates.append((a, self.reg(4), position))
+            # Player_80032828(slot, index, Vec3*) receives the vector in r5.
+            position_ptr = self.reg(5)
+            position = struct.unpack(">3f", u.mem_read(position_ptr, 12))
+            self.player_pos_updates.append((a, b, position))
         elif name == "RANDI":
             result = self.rng % a
         elif name == "CHANGE_STATE":
