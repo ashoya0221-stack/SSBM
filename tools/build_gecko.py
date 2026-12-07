@@ -211,19 +211,6 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
                                 (ROOT / "patches/manual_grab.s").read_text()
                                 + "\n# Data use no absolute relocations.")
         if long_hold:
-            # Only Crazy Hand owns Tagtsukamu's nametag. Copy CH.cur_pos to
-            # the primary player pose consumed by the NameTag UI. Guard invalid
-            # slots to avoid the native Player_CheckSlot assertion path.
-            tag_anchor = "secondary_tick:\n"
-            tag_update = (
-                "secondary_tick:\nlbz 3,0x0c(30)\n"
-                "cmplwi 3,5\nbgt nametag_update_done\n"
-                "li 4,0\naddi 5,30,0xb0\nCALL PLAYER_SET_PRIMARY_COORD\n"
-                "nametag_update_done:\n"
-            )
-            if tag_anchor not in source:
-                raise ValueError("could not locate Crazy Hand nametag callback")
-            source = source.replace(tag_anchor, tag_update, 1)
             squeeze = (ROOT / "patches/long_hold_squeeze.s").read_text()
             start = source.index("pair_squeeze:\n")
             end = source.index("pair_recovery:\n", start)
@@ -267,8 +254,6 @@ stw 0,0x24(1)
 lfs 1,0x894(30)
 lwz 3,0x28(29)
 CALL ANIM_REQ_FRAME
-mr 3,29
-CALL ANIM_EVALUATE
 lwz 0,0x24(1)
 mtlr 0
 addi 1,1,0x20
@@ -340,6 +325,24 @@ blr"""
     lines += c2(hook, loader)
     lines += c2(0x80373574, reset_code)
     lines += c2(0x80026FAC, sound_code)
+    if manual and long_hold:
+        # Redirect only Crazy Hand's per-frame pose write to primary index 0.
+        # NameTag reads player_poses[transformed[0]], so this must happen in
+        # Fighter_procPlayer, not in the earlier action-animation callback.
+        nametag_source = """
+            lwz 0,4(31)
+            cmpwi 0,28
+            bne nametag_index_ready
+            cmplwi 3,5
+            bgt nametag_index_ready
+            li 4,0
+        nametag_index_ready:
+            addi 5,31,0xb0
+        nametag_hook_end:
+            nop
+        """
+        nametag_code, _, _ = assemble(nametag_source, settings)
+        lines += c2(0x8006D918, nametag_code)
     lines.append("E0000000 80008000")
     # Dolphin 5.0-21460's default 6 KiB handler area, less its 2880-byte handler
     # and the 8-byte code-list header. Do not silently emit an oversized code.
