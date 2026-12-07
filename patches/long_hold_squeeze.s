@@ -47,11 +47,7 @@ bge throw_due
 li 8,48
 stw 8,4(27)
 mr 3,31
-CALL ANIM_INIT
-mr 3,31
 bl reset_transn_history
-mr 3,29
-CALL ANIM_INIT
 mr 3,29
 bl reset_transn_history
 lis 0,0x4244
@@ -76,18 +72,16 @@ mr 3,29
 bl throw_victim
 li 0,1
 stw 0,16(27)
+b pair_recovery
 
-# Match the root-motion bookkeeping reset performed by the native
-# Fighter_ActionStateChange path when an animation begins at frame zero.
+# Match the native root-motion reset. The cleared 32-byte cache line also
+# covers lstick_angle, so preserve that unrelated field across DCBZ.
 reset_transn_history:
 lwz 8,0x2c(3)
-li 0,0
-stw 0,0x6a4(8)
-stw 0,0x6a8(8)
-stw 0,0x6ac(8)
-stw 0,0x6b0(8)
-stw 0,0x6b4(8)
-stw 0,0x6b8(8)
+lwz 10,0x6bc(8)
+addi 9,8,0x6a0
+dcbz 0,9
+stw 10,0x6bc(8)
 lwz 9,0x68c(8)
 stw 9,0x698(8)
 lwz 9,0x690(8)
