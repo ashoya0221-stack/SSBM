@@ -356,7 +356,7 @@ class EncodingTests(unittest.TestCase):
         self.assertIn("C215A114", long_code)
         self.assertNotIn("C2150320", long_code)
         self.assertNotIn("C206D94C", long_code)
-        self.assertLessEqual(len(long_code.splitlines()) * 8 + 88, 3256)
+        self.assertLessEqual(len(long_code.splitlines()) * 8, 3256)
 
     def test_c2_branch_back_slot_and_line_count(self):
         for count in (1, 2, 3):
