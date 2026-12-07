@@ -30,6 +30,7 @@ class Runtime:
 
     def __init__(self, force_combo=False, manual=False, long_hold=False):
         self.manual = manual
+        self.player_pos_updates = []
         self.text, self.code, self.symbols, _ = build(SETTINGS, force_combo, manual, long_hold)
         self.u = Uc(UC_ARCH_PPC, UC_MODE_PPC32 | UC_MODE_BIG_ENDIAN)
         self.u.mem_map(0x80000000, 0x1800000)
@@ -108,6 +109,10 @@ class Runtime:
         result = 0
         if name == "GET_HAND":
             result = self.hands.get(a, 0)
+        elif name == "PLAYER_SET_COORDS":
+            # US 1.00 updater ABI: (player_slot, Vec3*).
+            position = struct.unpack(">3f", u.mem_read(b, 12))
+            self.player_pos_updates.append((a, position))
         elif name == "RANDI":
             result = self.rng % a
         elif name == "CHANGE_STATE":
@@ -339,6 +344,27 @@ class EncodingTests(unittest.TestCase):
         for forced, manual in ((False, False), (True, False), (False, True)):
             code, *_ = build(SETTINGS, forced, manual)
             self.assertLessEqual(len(code.splitlines()) * 8, 3256)
+
+    def test_nametag_follows_crazy_hand_only_and_guards_invalid_slot(self):
+        self.assertEqual(FUNCTIONS["PLAYER_SET_COORDS"], 0x800326E8)
+        r = Runtime(manual=True, long_hold=True)
+        r.invoke("start_pair", r.MH)
+        ch_position = (-18.0, 32.0, 0.0)
+        mh_position = (12.5, 45.0, 0.0)
+        r.u.mem_write(r.fp(r.CH) + 0x0C, bytes([3]))
+        r.u.mem_write(r.fp(r.CH) + 0xB0, struct.pack(">3f", *ch_position))
+        r.u.mem_write(r.fp(r.MH) + 0x0C, bytes([2]))
+        r.u.mem_write(r.fp(r.MH) + 0xB0, struct.pack(">3f", *mh_position))
+
+        r.invoke("tag_anim", r.MH)
+        self.assertEqual(r.player_pos_updates, [])
+        r.invoke("tag_anim", r.CH)
+        self.assertEqual(r.player_pos_updates, [(3, ch_position)])
+
+        r.player_pos_updates.clear()
+        r.u.mem_write(r.fp(r.CH) + 0x0C, bytes([0xFF]))
+        r.invoke("tag_anim", r.CH)
+        self.assertEqual(r.player_pos_updates, [])
 
     def test_manual_30_variant_keeps_the_original_five_hit_startup_path(self):
         base_code, *_ = build(SETTINGS, manual=True)
