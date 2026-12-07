@@ -368,22 +368,25 @@ class RuntimeTests(unittest.TestCase):
     def setUp(self):
         self.r = Runtime()
 
-    def test_tag_anim_updates_the_player_coordinate_used_by_nametag(self):
-        r = Runtime()
+    def test_nametag_follows_crazy_hand_only_like_the_five_hit_move(self):
+        r = Runtime(manual=True, long_hold=True)
         r.invoke("start_pair", r.MH)
-        expected = {
-            r.MH: (12.5, 45.0, 0.0),
-            r.CH: (-18.0, 32.0, 0.0),
-        }
-        for hand, slot in ((r.MH, 2), (r.CH, 3)):
-            fp = r.fp(hand)
-            r.u.mem_write(fp + 0x0C, bytes([slot]))
-            r.u.mem_write(fp + 0xB0, struct.pack(">3f", *expected[hand]))
-            r.invoke("tag_anim", hand)
-        self.assertEqual(
-            r.player_pos_updates,
-            [(2, 0, expected[r.MH]), (3, 0, expected[r.CH])],
-        )
+        ch_position = (-18.0, 32.0, 0.0)
+        mh_position = (12.5, 45.0, 0.0)
+        r.u.mem_write(r.fp(r.CH) + 0x0C, bytes([3]))
+        r.u.mem_write(r.fp(r.CH) + 0xB0, struct.pack(">3f", *ch_position))
+        r.u.mem_write(r.fp(r.MH) + 0x0C, bytes([2]))
+        r.u.mem_write(r.fp(r.MH) + 0xB0, struct.pack(">3f", *mh_position))
+
+        # Only the MH coordinator callback updates the nametag's player slot,
+        # and it writes CH.cur_pos to the slot's primary (index 0) position.
+        r.invoke("tag_anim", r.MH)
+        self.assertEqual(r.player_pos_updates, [(3, 0, ch_position)])
+
+        # CH's own secondary callback must not overwrite the tag with another
+        # coordinate, preserving the same CH-only owner as the five-hit move.
+        r.invoke("tag_anim", r.CH)
+        self.assertEqual(r.player_pos_updates, [(3, 0, ch_position)])
 
     def test_pair_starts_correct_distinct_actions_and_callbacks(self):
         r = self.r
