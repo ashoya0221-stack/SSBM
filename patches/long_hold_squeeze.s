@@ -52,6 +52,8 @@ stw 0,0x38(1)
 lfs 1,0x38(1)
 lwz 3,0x28(31)
 CALL ANIM_REQ_FRAME
+# Native calls may clobber f1; reload the requested frame for Crazy Hand.
+lfs 1,0x38(1)
 lwz 3,0x28(29)
 CALL ANIM_REQ_FRAME
 throw_due:
