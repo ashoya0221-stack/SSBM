@@ -232,7 +232,12 @@ CALL ANIM_EVALUATE"""
 lwz 3,0x28(29)
 CALL ANIM_REQ_FRAME
 mr 3,29
-CALL ANIM_EVALUATE"""
+CALL ANIM_EVALUATE
+# Match the native animation-state root-motion history reset on loop rewind.
+cmpwi 26,50
+bge sync_done
+mr 3,29
+bl reset_root_motion"""
             if old_sync not in source:
                 raise ValueError("could not locate partner animation sync block")
             source = source.replace(old_sync, new_sync, 1)
