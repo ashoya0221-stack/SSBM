@@ -662,7 +662,7 @@ class RuntimeTests(unittest.TestCase):
         r.squeeze_frame(49, ch_frame=54)
         self.assertEqual(r.frame(r.CH), 49)
         # Partner correction runs first; the master then rewinds after the hit.
-        self.assertEqual(r.anim_requests, [(r.CH, 49.0), (r.MH, 49.0)])
+        self.assertEqual(r.anim_requests, [(r.CH, 49.0), (r.MH, 49.0), (r.CH, 49.0)])
         self.assertEqual(r.anim_seeks, [])
         self.assertEqual(len(r.pummels), 2)
 
