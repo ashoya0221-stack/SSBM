@@ -382,6 +382,7 @@ class RuntimeTests(unittest.TestCase):
     # This is a gameplay-visible requirement: the single nametag follows CH,
     # not whichever hand happened to run its animation callback last.
     def test_nametag_follows_crazy_hand_only_like_the_five_hit_move(self):
+        self.assertEqual(FUNCTIONS["PLAYER_SET_COORDS"], 0x800326E8)
         r = Runtime(manual=True, long_hold=True)
         r.invoke("start_pair", r.MH)
         ch_position = (-18.0, 32.0, 0.0)
