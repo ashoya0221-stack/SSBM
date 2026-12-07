@@ -352,8 +352,9 @@ class EncodingTests(unittest.TestCase):
         # not a callable entry point (it skips its prologue and saved args).
         self.assertEqual(FUNCTIONS["PLAYER_SET_COORDS"], 0x800326E8)
         _, _, _, expanded = build(SETTINGS, manual=True, long_hold=True)
-        self.assertIn("CALL PLAYER_SET_COORDS", expanded)
-        self.assertIn("0x800326e8", expanded.lower())
+        self.assertIn("native_PLAYER_SET_COORDS:", expanded)
+        # The call stub loads 0x800326E8 as lis/ori and branches through CTR.
+        self.assertIn("lis 12,32771\\nori 12,12,9960", expanded)
 
     def test_manual_30_variant_keeps_the_original_five_hit_startup_path(self):
         base_code, *_ = build(SETTINGS, manual=True)
