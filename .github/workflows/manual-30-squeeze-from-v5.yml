@@ -25,7 +25,27 @@ jobs:
       - name: Install PPC assembler and emulator
         run: python -m pip install -r requirements-dev.txt
 
-      - name: Run repository tests
+      - name: Run the five pre-submission acceptance checks
+        run: |
+          python - <<'PY'
+          import sys
+          import unittest
+          sys.path.insert(0, "tests")
+          from test_gecko_runtime import EncodingTests, RuntimeTests
+
+          suite = unittest.TestSuite([
+              EncodingTests("test_manual_30_variant_keeps_the_original_five_hit_startup_path"),
+              RuntimeTests("test_manual_entry_callback_starts_master_hand_move"),
+              RuntimeTests("test_pair_starts_correct_distinct_actions_and_callbacks"),
+              RuntimeTests("test_manual_30_squeeze_addon_keeps_v5_startup_and_releases_after_30"),
+              RuntimeTests("test_nametag_follows_crazy_hand_only_and_guards_invalid_slot"),
+          ])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful():
+              raise SystemExit(1)
+          PY
+
+      - name: Run the complete repository test suite
         run: python -m unittest discover -s tests -v
 
       - name: Build 30-squeeze Gecko from the original five-hit manual variant
@@ -57,7 +77,7 @@ jobs:
           out = ROOT / "dist/Tagtsukamu-US-1.00-manual-30-squeezes.txt"
           out.write_text(gecko, encoding="ascii")
           report = {
-              "status": "assembled; PPC tests passed; Dolphin gameplay not verified",
+              "status": "assembled; five acceptance checks and PPC tests passed; Dolphin gameplay not verified",
               "baseline": "dist/Tagtsukamu-US-1.00-manual.txt",
               "startup_hook": "0x8015A114 (same as five-hit baseline)",
               "additional_startup_hooks": [],
@@ -65,6 +85,7 @@ jobs:
               "gecko_lines": len(lines),
               "gecko_code_list_bytes": code_list_bytes,
               "widescreen_gecko_bytes": widescreen_bytes,
+              "requires_widescreen_code_enabled": True,
               "combined_bytes": code_list_bytes + widescreen_bytes,
               "capacity_limit_bytes": 3256,
               "gecko_sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
