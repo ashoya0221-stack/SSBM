@@ -31,8 +31,8 @@ DAT_HASHES = {
     "crazy": "26e4475f0e4f5f7b322bc96d652566e7737b5b9e90eceaac5c697997f2e45f60",
 }
 FUNCTIONS = {
-    # US 1.00 Player_80032768(slot, Vec3*) entry, verified in supplied main.dol.
-    "PLAYER_SET_COORDS": 0x800326E8,
+    # US 1.00 Player_80032828(slot, index, Vec3*) entry; index 0 is NameTag pose.
+    "PLAYER_SET_PRIMARY_COORD": 0x800327A8,
     "MASTER_MOVE": 0x80150474, "CRAZY_MOVE": 0x8015B080,
     "MASTER_IDLE": 0x801506C8, "CRAZY_IDLE": 0x8015B2D4,
     "GET_HAND": 0x8015BA34, "CHANGE_STATE": 0x80069288,
@@ -105,7 +105,6 @@ def expand(source, settings):
     blobs = data_words(settings)
     calls = Counter(re.findall(r"^\s*(?:CALL|TAIL) (\w+)\s*$", source, re.M))
     thunks = {name for name, count in calls.items() if count > 1}
-    single_calls = {name for name, count in calls.items() if count == 1}
     lines = []
     counter = 0
     for raw in source.splitlines():
@@ -120,15 +119,11 @@ def expand(source, settings):
                 lines.append("blr")
         elif line.startswith(("CALL ", "TAIL ")):
             name = line.split()[1]
-            value = constants[name]
             if name in thunks:
                 branch = "bl" if line.startswith("CALL ") else "b"
                 lines.append(f"{branch} native_{name}")
-            elif name in single_calls:
-                branch = "bl" if line.startswith("CALL ") else "b"
-                lines += [f"lis 0,{value >> 16}", f"ori 0,0,{value & 0xFFFF}",
-                          f"{branch} native_call_r0"]
             else:
+                value = constants[name]
                 lines += [f"lis 12,{value >> 16}", f"ori 12,12,{value & 0xFFFF}",
                           "mtctr 12", "bctrl" if line.startswith("CALL ") else "bctr"]
         elif line.startswith("PTR "):
@@ -150,10 +145,6 @@ def expand(source, settings):
         value = constants[name]
         veneers += [f"native_{name}:", f"lis 12,{value >> 16}",
                     f"ori 12,12,{value & 0xFFFF}", "mtctr 12", "bctr"]
-    if single_calls:
-        # r0 holds an absolute native target; the helper tail-calls it while
-        # preserving LR from the original CALL (or inherited TAIL caller).
-        veneers += ["native_call_r0:", "mtctr 0", "bctr"]
     lines[-2:-2] = veneers
     labels, pc = {}, 0
     for line in lines:
@@ -227,7 +218,7 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
             tag_update = (
                 "secondary_tick:\nlbz 3,0x0c(30)\n"
                 "cmplwi 3,5\nbgt nametag_update_done\n"
-                "addi 4,30,0xb0\nCALL PLAYER_SET_COORDS\n"
+                "li 4,0\naddi 5,30,0xb0\nCALL PLAYER_SET_PRIMARY_COORD\n"
                 "nametag_update_done:\n"
             )
             if tag_anchor not in source:
@@ -237,11 +228,23 @@ def build(settings, force_combo=False, manual=False, long_hold=False):
             start = source.index("pair_squeeze:\n")
             end = source.index("pair_recovery:\n", start)
             source = source[:start] + squeeze + source[end:]
-            # Rewind only the JObj animation frame. The native ANIM_SEEK wrapper
-            # rebuilds the fighter skeleton; repeated rebuilds can desynchronize
-            # TransN root-motion history from the fixed GObj/nametag position.
-            # 0x800705B4 is the US 1.00 wrapper for HSD_JObjReqAnimAllByFlags.
-            old_sync = """lfs 1,0x894(30)
+            # Synchronize Crazy Hand's full joint tree to the Master Hand's
+            # current frame every coordinator tick, including after hitlag.
+            old_sync = """sync_partner:
+stwu 1,-0x40(1)
+mflr 0
+stw 0,0x44(1)
+lfs 0,0x894(28)
+fctiwz 0,0
+stfd 0,0x30(1)
+lwz 8,0x34(1)
+subf 8,26,8
+cmpwi 8,-1
+blt seek_partner
+cmpwi 8,1
+ble sync_done
+seek_partner:
+lfs 1,0x894(30)
 li 0,0
 stw 0,0x30(1)
 lfs 3,0x30(1)
@@ -251,12 +254,25 @@ lfs 2,0x34(1)
 mr 3,29
 CALL ANIM_SEEK
 mr 3,29
-CALL ANIM_EVALUATE"""
-            new_sync = """lfs 1,0x894(30)
+CALL ANIM_EVALUATE
+sync_done:
+lwz 0,0x44(1)
+mtlr 0
+addi 1,1,0x40
+blr"""
+            new_sync = """sync_partner:
+stwu 1,-0x20(1)
+mflr 0
+stw 0,0x24(1)
+lfs 1,0x894(30)
 lwz 3,0x28(29)
 CALL ANIM_REQ_FRAME
 mr 3,29
-CALL ANIM_EVALUATE"""
+CALL ANIM_EVALUATE
+lwz 0,0x24(1)
+mtlr 0
+addi 1,1,0x20
+blr"""
             if old_sync not in source:
                 raise ValueError("could not locate partner animation sync block")
             source = source.replace(old_sync, new_sync, 1)
