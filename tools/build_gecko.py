@@ -227,12 +227,18 @@ lfs 2,0x34(1)
 mr 3,29
 CALL ANIM_SEEK
 mr 3,29
-CALL ANIM_EVALUATE"""
+CALL ANIM_EVALUATE
+sync_done:
+lwz 0,0x10(1)
+mtlr 0
+blr"""
             new_sync = """lfs 1,0x894(30)
 lwz 3,0x28(29)
 CALL ANIM_REQ_FRAME
 mr 3,29
-CALL ANIM_EVALUATE"""
+lwz 0,0x10(1)
+mtlr 0
+TAIL ANIM_EVALUATE"""
             if old_sync not in source:
                 raise ValueError("could not locate partner animation sync block")
             source = source.replace(old_sync, new_sync, 1)
