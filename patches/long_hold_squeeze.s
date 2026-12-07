@@ -39,8 +39,8 @@ stw 0,0x1914(30)
 stw 0,0x1914(28)
 cmpwi 8,LONG_HOLD_COUNT
 bge throw_due
-# Reinitialize both active states, then evaluate both hands at frame 49
-# inside the same callback so their TransN/root-motion history advances together.
+# Re-enter the Master Hand squeeze state to apply the game's native root-motion reset.
+# Crazy Hand remains on the synchronized animation timeline.
 li 8,48
 stw 8,4(27)
 # Re-enter MH's current squeeze state so the native transition resets TransN history.
@@ -54,8 +54,6 @@ lwz 3,0x28(31)
 CALL ANIM_REQ_FRAME
 mr 3,31
 CALL ANIM_EVALUATE
-mr 3,31
-bl reset_root_motion
 throw_due:
 lwz 8,16(27)
 cmpwi 8,0
